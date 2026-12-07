@@ -22,6 +22,17 @@ const ITEM_IDS = [
 const CATEGORY_RULES = [
     [/asmr/i, 'asmr'],
 ];
+// One-off repairs: a re-uploaded copy of a VOD whose original has a broken duration.
+// Exact IA file names only, never guessed. Once the repaired file is in the item with a valid
+// duration it takes the original's place (a single entry, same title, date, slug and id); until
+// then, or if it isn't valid, the original stays as it is.
+const REPAIRED_VIDEOS = [
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[12-04-26] nyaphelia - show me ur spotify wrapped ♡ !links.mp4',
+        repaired: '[12-04-26](2) nyaphelia - show me ur spotify wrapped ♡ !links.mp4'
+    }
+];
 const OUTPUT_FILE = path.join(__dirname, '../src/vods/data/vods.json');
 const THUMBNAILS_DIR = path.join(__dirname, '../public/thumbnails');
 
@@ -152,6 +163,37 @@ function findChatSidecar(files, videoName) {
     return hits.length === 1 ? hits[0] : null;
 }
 
+// IA reports a video's length in seconds ("0" or missing when it couldn't read it).
+function hasValidDuration(file) {
+    const seconds = Number(file.length || file.duration);
+    return Number.isFinite(seconds) && seconds > 0;
+}
+
+// Applies REPAIRED_VIDEOS to an item's video files. Returns the files to publish and a Map of
+// repaired file name -> the original file entry it replaces. A rule acts only when both files
+// are current in the item: a valid repaired file replaces the original, an invalid one is
+// dropped and the original stays. With only one of the two present, nothing changes.
+function resolveRepairedVideos(itemId, videoFiles, rules = REPAIRED_VIDEOS) {
+    const current = (name) => videoFiles.filter(f => f.name === name && !f.old_version && !f.deleted);
+    const replaced = new Map();
+    let files = videoFiles;
+    for (const rule of rules) {
+        if (rule.item !== itemId) continue;
+        const originals = current(rule.original);
+        const repaired = current(rule.repaired);
+        if (originals.length !== 1 || repaired.length !== 1) continue;
+        if (hasValidDuration(repaired[0])) {
+            files = files.filter(f => f !== originals[0]);
+            replaced.set(repaired[0].name, originals[0]);
+            console.log(`  -> Using repaired file for "${rule.original}"`);
+        } else {
+            files = files.filter(f => f !== repaired[0]);
+            console.warn(`  -> Repaired file has no valid duration yet, keeping the original: "${rule.original}"`);
+        }
+    }
+    return { files, replaced };
+}
+
 async function fetchVods() {
     let allVods = [];
     // Last good catalog: if an item can't be read this run, its VODs are kept from here
@@ -187,7 +229,7 @@ async function fetchVods() {
             }
 
             // Filter for video files (mp4, mkv, webm) and exclude derivatives/thumbnails
-            const videoFiles = files.filter(file => {
+            const allVideoFiles = files.filter(file => {
                 const name = file.name.toLowerCase();
                 const isVideo = name.endsWith('.mp4') || name.endsWith('.mkv') || name.endsWith('.webm');
                 
@@ -198,6 +240,8 @@ async function fetchVods() {
                 return isVideo && file.format !== 'Thumbnail' && file.format !== 'Metadata' && file.size > 1000000; // >1MB
             });
 
+            const { files: videoFiles, replaced } = resolveRepairedVideos(ITEM_ID, allVideoFiles);
+
             // Two videos sharing a base name (a.mp4 + a.mkv) would claim one sidecar: skip it.
             const baseCounts = new Map();
             for (const f of videoFiles) {
@@ -206,21 +250,27 @@ async function fetchVods() {
             }
 
             const vods = await Promise.all(videoFiles.map(async file => {
-                const { date, title } = parseDateAndTitle(file);
-                
+                // A repaired file keeps the identity (title, date, slug, id) of the original it replaces.
+                const original = replaced.get(file.name);
+                const { date, title } = parseDateAndTitle(original || file);
+
                 // Construct direct download link
                 const videoUrl = `${DOWNLOAD_BASE}/${encodeURIComponent(file.name)}`;
-                
-                // Try to find a thumbnail
-                const baseName = file.name.substring(0, file.name.lastIndexOf('.'));
-                
-                let thumbFile = files.find(f => 
-                    (f.name.includes(`${baseName}_000001.jpg`) || f.name.includes(`${baseName}.jpg`)) &&
-                    f.format === 'Thumbnail'
-                );
-                
-                if (!thumbFile) {
-                     thumbFile = files.find(f => f.name.includes(baseName) && f.format === 'Thumbnail');
+
+                // Try to find a thumbnail (the repaired file's own, then the original's)
+                let thumbFile;
+                for (const source of [file, original].filter(Boolean)) {
+                    const baseName = source.name.substring(0, source.name.lastIndexOf('.'));
+
+                    thumbFile = files.find(f =>
+                        (f.name.includes(`${baseName}_000001.jpg`) || f.name.includes(`${baseName}.jpg`)) &&
+                        f.format === 'Thumbnail'
+                    );
+
+                    if (!thumbFile) {
+                         thumbFile = files.find(f => f.name.includes(baseName) && f.format === 'Thumbnail');
+                    }
+                    if (thumbFile) break;
                 }
 
                 const thumbnailUrl = thumbFile 
@@ -233,7 +283,7 @@ async function fetchVods() {
                 const sidecar = baseCounts.get(file.name.replace(VIDEO_EXT, '')) === 1 ? findChatSidecar(files, file.name) : null;
 
                 return {
-                    id: `${ITEM_ID}/${file.name}`, // Create a composite ID to avoid collisions across items
+                    id: `${ITEM_ID}/${(original || file).name}`, // Create a composite ID to avoid collisions across items
                     item_id: ITEM_ID,
                     category: CATEGORY_RULES.find(([re]) => re.test(ITEM_ID))?.[1],
                     featured: ITEM_ID in FEATURED_ITEMS,
@@ -291,4 +341,4 @@ async function fetchVods() {
 
 if (require.main === module) fetchVods();
 
-module.exports = { findChatSidecar };
+module.exports = { findChatSidecar, resolveRepairedVideos, parseDateAndTitle, REPAIRED_VIDEOS };
