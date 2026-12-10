@@ -31,6 +31,61 @@ const REPAIRED_VIDEOS = [
         item: 'NYMPHELIA-GAMING26',
         original: '[12-04-26] nyaphelia - show me ur spotify wrapped ♡ !links.mp4',
         repaired: '[12-04-26](2) nyaphelia - show me ur spotify wrapped ♡ !links.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[11-30-26] nyaphelia - i like drawing thick thighs i cant stop make me stop i - ♡ !links.mp4',
+        repaired: '[11-30-26](2) nyaphelia - i like drawing thick thighs i cant stop make me stop i - ♡ !links.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[09-11-26] nyaphelia - I SNEEZE REALLY HARD AND SOMETIMES IT MAKES ME PEE A LITTLE ♡ !discord.mp4',
+        repaired: '[09-11-26](2) nyaphelia - I SNEEZE REALLY HARD AND SOMETIMES IT MAKES ME PEE A LITTLE ♡ !discord.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[09-18-26] nyaphelia - gg fricking ez ♡ !discord.mp4',
+        repaired: '[09-18-26](2) nyaphelia - gg fricking ez ♡ !discord.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[09-25-26] nyaphelia - when i wrote this title i was holding in a pee for an hour ♡ !discord.mp4',
+        repaired: '[09-25-26](2) nyaphelia - when i wrote this title i was holding in a pee for an hour ♡ !discord.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[10-19-26] nyaphelia - DONT CLICK HERE ♡ !discord.mp4',
+        repaired: '[10-19-26](2) nyaphelia - DONT CLICK HERE ♡ !discord.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[10-26-26] nyaphelia - YAP SESSION ♡ !links.mp4',
+        repaired: '[10-26-26](2) nyaphelia - YAP SESSION ♡ !links.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[10-30-26] nyaphelia - scientists reveal the hi ♡ !links.mp4',
+        repaired: '[10-30-26](2) nyaphelia - scientists reveal the hi ♡ !links.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[11-02-26] nyaphelia - all im good for is drawing thick thighs ♡ !links.mp4',
+        repaired: '[11-02-26](2) nyaphelia - all im good for is drawing thick thighs ♡ !links.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[11-06-26] nyaphelia - no g00nbaiting, extremely family friendly chuubaa ♡ !links.mp4',
+        repaired: '[11-06-26](2) nyaphelia - no g00nbaiting, extremely family friendly chuubaa ♡ !links.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[11-20-26] nyaphelia - NOT playing gtavi (don\'t come and laugh at me) ♡ !links.mp4',
+        repaired: '[11-20-26](2) nyaphelia - NOT playing gtavi (don\'t come and laugh at me) ♡ !links.mp4'
+    },
+    {
+        item: 'NYMPHELIA-GAMING26',
+        original: '[11-27-26] nyaphelia - secret stream ♡ !links.mp4',
+        repaired: '[11-27-26](2) nyaphelia - secret stream ♡ !links.mp4'
     }
 ];
 const OUTPUT_FILE = path.join(__dirname, '../src/vods/data/vods.json');
