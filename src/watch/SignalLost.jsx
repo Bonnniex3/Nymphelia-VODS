@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "motion/react";
 import { ArrowLeft, House, TriangleAlert } from "lucide-react";
 import Window from "../ui/Window";
 import { Button } from "../ui/Button";
-import { EASE } from "./tw";
+import Enter from "../ui/Enter";
+
+const FROM = { opacity: 0, transform: "translateY(16px) scale(0.98)" };
 
 // Test-card bars in her palette.
 const BARS = ["#fff7fa", "#fbcfe8", "#c3a6ff", "#8f7ae6", "#f78fc4", "#ff6fb5", "#c25588"];
@@ -51,12 +52,7 @@ export default function SignalLost({ slug }) {
 
   return (
     <main className="gutter-x grid flex-1 place-items-center py-8 sm:py-12">
-      <motion.div
-        className="w-full max-w-[600px]"
-        initial={{ opacity: 0, y: 16, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.5, ease: EASE }}
-      >
+      <Enter className="w-full max-w-[600px]" from={FROM} duration={500} calm>
         <Window title="error.log" icon={<TriangleAlert className="size-3.5" strokeWidth={2.4} />} className="holo-border">
           <TestCard />
           <div className="relative px-6 pt-6 pb-7 text-center sm:px-10">
@@ -80,7 +76,7 @@ export default function SignalLost({ slug }) {
             </div>
           </div>
         </Window>
-      </motion.div>
+      </Enter>
     </main>
   );
 }

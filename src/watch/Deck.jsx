@@ -1,10 +1,13 @@
-import { AnimatePresence } from "motion/react";
 import { Check, Download, Flag, FlagTriangleRight, Link2, LoaderCircle, Pause, Play, Square, X } from "lucide-react";
 import { Button, IconButton } from "../ui/Button";
 import { cn } from "../lib/cn";
 import ChapterArt from "./ChapterArt";
 import ClipTool, { SwapLabel } from "./ClipTool";
+import Presence from "../ui/Presence";
 import { clock } from "./time";
+
+// The clip tool unfolds from nothing.
+const CLIP_FROM = { height: "0px", opacity: 0 };
 
 function StatusGlyph({ status }) {
   if (status === "playing") {
@@ -149,7 +152,9 @@ export default function Deck({
         </div>
       </div>
 
-      <AnimatePresence initial={false}>{!clipMode && mark.start != null && <ClipTool key="clip" mark={mark} {...clip} />}</AnimatePresence>
+      <Presence show={!clipMode && mark.start != null} from={CLIP_FROM} duration={300} className="overflow-hidden">
+        <ClipTool mark={mark} {...clip} />
+      </Presence>
 
       <p className="sr-only" aria-live="polite">
         {copied === "timestamp" ? "Timestamp link copied" : copied === "clip" ? "Clip link copied" : ""}

@@ -78,8 +78,8 @@ export default function Window({
   return (
     <Tag
       className={cn(
-        "relative flex min-w-0 flex-col overflow-hidden rounded-[20px] border border-line bg-panel/[0.88]",
-        "shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_24px_60px_-28px_rgb(0_0_0/0.9)]",
+        "relative flex min-w-0 flex-col overflow-hidden rounded-[20px] border border-line [:where(&)]:bg-panel/[0.88]",
+        "[:where(&)]:shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_24px_60px_-28px_rgb(0_0_0/0.9)]",
         className
       )}
       {...props}

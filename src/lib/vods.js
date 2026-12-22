@@ -1,14 +1,26 @@
 import RAW_VODS from "../vods/data/vods.json";
 import { toSeconds } from "./helpers";
 
-const byNewest = (a, b) => new Date(b.createdAt) - new Date(a.createdAt);
+// Dates and durations are parsed once per record; sorts and stats ask for them over and over.
+const cached = (parse) => {
+  const values = new WeakMap();
+  return (vod) => {
+    let value = values.get(vod);
+    if (value === undefined) values.set(vod, (value = parse(vod)));
+    return value;
+  };
+};
+
+const timeOf = cached((vod) => Date.parse(vod.createdAt));
+const byNewest = (a, b) => timeOf(b) - timeOf(a);
 
 export const ALL_VODS = [...RAW_VODS].sort(byNewest);
 
-export const durationSeconds = (vod) => {
-  const secs = toSeconds(String(vod?.duration || "0"));
+const parsedSeconds = cached((vod) => {
+  const secs = toSeconds(String(vod.duration || "0"));
   return Number.isFinite(secs) ? secs : 0;
-};
+});
+export const durationSeconds = (vod) => (vod ? parsedSeconds(vod) : 0);
 
 // Explicit `category` wins; otherwise fall back to the IA item naming convention.
 export const categoryOf = (vod) => {
@@ -16,7 +28,7 @@ export const categoryOf = (vod) => {
   return (vod.item_id || "").toUpperCase().includes("GAMING") ? "gaming" : "stream";
 };
 
-export const yearOf = (vod) => new Date(vod.createdAt).getUTCFullYear();
+export const yearOf = (vod) => new Date(timeOf(vod)).getUTCFullYear();
 
 export const SORTS = [
   { id: "newest", label: "newest" },
@@ -26,12 +38,14 @@ export const SORTS = [
   { id: "az", label: "a → z" },
 ];
 
+const collator = new Intl.Collator(undefined, { sensitivity: "base" });
+
 const SORTERS = {
   newest: byNewest,
   oldest: (a, b) => byNewest(b, a),
   longest: (a, b) => durationSeconds(b) - durationSeconds(a),
   shortest: (a, b) => durationSeconds(a) - durationSeconds(b),
-  az: (a, b) => (a.title || "").localeCompare(b.title || "", undefined, { sensitivity: "base" }),
+  az: (a, b) => collator.compare(a.title || "", b.title || ""),
 };
 
 export function queryVods(vods, { q = "", sort = "newest", year = "all", category = "all" } = {}) {
@@ -60,10 +74,18 @@ export function facets(vods) {
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
+// The home and archive pages both ask for the whole archive's totals.
+let allStats;
+
 // Totals plus a 12-month streams-per-month histogram ending at the newest VOD (or now).
-export function archiveStats(vods, now = new Date()) {
+export function archiveStats(vods, now) {
+  if (vods !== ALL_VODS || now) return computeStats(vods, now);
+  return (allStats ??= computeStats(vods));
+}
+
+function computeStats(vods, now = new Date()) {
   const seconds = vods.reduce((sum, vod) => sum + durationSeconds(vod), 0);
-  const dates = vods.map((v) => new Date(v.createdAt)).sort((a, b) => b - a);
+  const dates = vods.map((v) => new Date(timeOf(v))).sort((a, b) => b - a);
   const end = dates[0] || now;
   const months = [];
   for (let i = 11; i >= 0; i--) {
@@ -95,10 +117,13 @@ export function neighbours(vod, vods = ALL_VODS) {
 }
 
 // Stable, human-friendly number for each VOD: №001 is the oldest stream.
-const NUMBERS = new Map([...ALL_VODS].reverse().map((v, i) => [v.id, i + 1]));
-export const vodNumber = (vod) => String(NUMBERS.get(vod.id) ?? 0).padStart(3, "0");
+let numbers;
+export const vodNumber = (vod) => {
+  numbers ??= new Map([...ALL_VODS].reverse().map((v, i) => [v.id, i + 1]));
+  return String(numbers.get(vod.id) ?? 0).padStart(3, "0");
+};
 
-export const isNew = (vod, now = Date.now()) => now - new Date(vod.createdAt).getTime() < 7 * 24 * 3600 * 1000;
+export const isNew = (vod, now = Date.now()) => now - timeOf(vod) < 7 * 24 * 3600 * 1000;
 
 // Watch progress saved by the player (`video-position-<id>` in localStorage), as 0–1.
 export function savedProgress(vod) {

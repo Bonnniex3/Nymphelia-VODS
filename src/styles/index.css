@@ -1,4 +1,7 @@
-@import "tailwindcss";
+/* Only the app is scanned for class names, not scripts, docs or tests. */
+@import "tailwindcss" source("..");
+@source "../../index.html";
+@source not "../**/*.test.js";
 
 /* ────────────────────────────────────────────────────────────────────────────
    NYMPHELIA.EXE — design tokens
@@ -38,9 +41,11 @@
 
   --animate-blink: blink 1.1s steps(1, end) infinite;
   --animate-float: float 6s ease-in-out infinite;
-  --animate-twinkle: twinkle 2.6s ease-in-out infinite;
+  --animate-twinkle: twinkle 2.6s steps(3) infinite;
   --animate-shimmer: shimmer 2.4s linear infinite;
-  --animate-spin-slow: spin 16s linear infinite;
+  /* Ornaments redraw 30 times a second instead of at the display's rate. */
+  --animate-spin-slow: spin 16s steps(480) infinite;
+  /* Gradient animations (holo, shimmer, static) are paced by src/fx/steadyCss.js. */
   --animate-holo: holo-pan 8s linear infinite;
   --animate-boot: boot 1.4s var(--ease-snap) infinite;
   --animate-static: static-shift 0.6s steps(6, end) infinite;
@@ -53,9 +58,34 @@
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(-6px); }
   }
+  /* ease-in-out, sampled: --animate-twinkle steps between these about 30 times a second. */
   @keyframes twinkle {
     0%, 100% { opacity: 0.25; transform: scale(0.7) rotate(0deg); }
+    3.85% { opacity: 0.259; transform: scale(0.703) rotate(0.5deg); }
+    7.69% { opacity: 0.286; transform: scale(0.714) rotate(2.1deg); }
+    11.54% { opacity: 0.332; transform: scale(0.733) rotate(4.9deg); }
+    15.38% { opacity: 0.398; transform: scale(0.759) rotate(8.9deg); }
+    19.23% { opacity: 0.481; transform: scale(0.792) rotate(13.8deg); }
+    23.08% { opacity: 0.575; transform: scale(0.83) rotate(19.5deg); }
+    26.92% { opacity: 0.675; transform: scale(0.87) rotate(25.5deg); }
+    30.77% { opacity: 0.769; transform: scale(0.908) rotate(31.2deg); }
+    34.62% { opacity: 0.852; transform: scale(0.941) rotate(36.1deg); }
+    38.46% { opacity: 0.918; transform: scale(0.967) rotate(40.1deg); }
+    42.31% { opacity: 0.964; transform: scale(0.986) rotate(42.9deg); }
+    46.15% { opacity: 0.991; transform: scale(0.997) rotate(44.5deg); }
     50% { opacity: 1; transform: scale(1) rotate(45deg); }
+    53.85% { opacity: 0.991; transform: scale(0.997) rotate(44.5deg); }
+    57.69% { opacity: 0.964; transform: scale(0.986) rotate(42.9deg); }
+    61.54% { opacity: 0.918; transform: scale(0.967) rotate(40.1deg); }
+    65.38% { opacity: 0.852; transform: scale(0.941) rotate(36.1deg); }
+    69.23% { opacity: 0.769; transform: scale(0.908) rotate(31.2deg); }
+    73.08% { opacity: 0.675; transform: scale(0.87) rotate(25.5deg); }
+    76.92% { opacity: 0.575; transform: scale(0.83) rotate(19.5deg); }
+    80.77% { opacity: 0.481; transform: scale(0.792) rotate(13.8deg); }
+    84.62% { opacity: 0.398; transform: scale(0.759) rotate(8.9deg); }
+    88.46% { opacity: 0.332; transform: scale(0.733) rotate(4.9deg); }
+    92.31% { opacity: 0.286; transform: scale(0.714) rotate(2.1deg); }
+    96.15% { opacity: 0.259; transform: scale(0.703) rotate(0.5deg); }
   }
   @keyframes shimmer {
     from { background-position: 200% 0; }

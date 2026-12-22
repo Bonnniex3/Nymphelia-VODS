@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
-import { motion } from "motion/react";
 import { Play } from "lucide-react";
-import PFP from "../assets/pfp.png";
+import PFP from "../assets/pfp.webp";
 import { CHANNEL } from "../lib/channel";
 import KanaRain from "../fx/KanaRain";
 import PfpMatrix from "../fx/PfpMatrix";
@@ -10,11 +9,15 @@ import BrandIcon from "../ui/BrandIcon";
 import Sparkle from "../ui/Sparkle";
 import { Tag } from "../ui/Tag";
 import Window from "../ui/Window";
+import Enter from "../ui/Enter";
 
-const rise = {
-  hidden: { opacity: 0, y: 24, filter: "blur(6px)" },
-  show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.7, ease: [0.2, 0.8, 0.2, 1] } },
-};
+const RISE = { opacity: 0, transform: "translateY(24px)", filter: "blur(6px)" };
+
+// The nth block of the hero rises in, one after another. `blur(0px)` is where the
+// animation ends, and stays (it keeps each block its own stacking context).
+function Rise({ i, className, ...props }) {
+  return <Enter from={RISE} duration={700} delay={100 + i * 90} className={`[filter:blur(0px)] ${className}`} {...props} />;
+}
 
 export default function HeroWindow({ className }) {
   return (
@@ -38,19 +41,14 @@ export default function HeroWindow({ className }) {
         <PfpMatrix src={PFP} className="size-full" />
       </div>
 
-      <motion.div
-        className="relative z-10 flex h-full flex-col justify-between gap-8 p-6 @lg:p-9 @4xl:p-12"
-        initial="hidden"
-        animate="show"
-        variants={{ show: { transition: { staggerChildren: 0.09, delayChildren: 0.1 } } }}
-      >
-        <motion.div variants={rise} className="flex flex-wrap items-center gap-2">
+      <div className="relative z-10 flex h-full flex-col justify-between gap-8 p-6 @lg:p-9 @4xl:p-12">
+        <Rise i={0} className="flex flex-wrap items-center gap-2">
           <Tag tone="solid">★ vod archive</Tag>
           <Tag tone="mute">配信アーカイブ</Tag>
-        </motion.div>
+        </Rise>
 
         <div>
-          <motion.h1 variants={rise} className="relative">
+          <Rise i={1} as="h1" className="relative">
             <span className="sr-only">{CHANNEL.name} VOD archive</span>
             <span
               aria-hidden="true"
@@ -59,34 +57,34 @@ export default function HeroWindow({ className }) {
             >
               {CHANNEL.name.toUpperCase()}
             </span>
-          </motion.h1>
-          <motion.div variants={rise} className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 font-dot text-[clamp(1rem,2.3cqw,1.55rem)]">
+          </Rise>
+          <Rise i={2} className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 font-dot text-[clamp(1rem,2.3cqw,1.55rem)]">
             <span className="text-petal text-glow">{CHANNEL.kana}</span>
             <span className="h-px w-10 bg-petal/50" aria-hidden="true" />
             <span className="text-blush/85">{CHANNEL.tagline}</span>
             <Sparkle className="size-4 animate-twinkle text-sky" />
-          </motion.div>
-          <motion.p variants={rise} className="mt-5 max-w-[38ch] text-[clamp(0.95rem,1.55cqw,1.12rem)] leading-relaxed text-blush/75">
+          </Rise>
+          <Rise i={3} as="p" className="mt-5 max-w-[38ch] text-[clamp(0.95rem,1.55cqw,1.12rem)] leading-relaxed text-blush/75">
             Every stream, saved and rewatchable. Pick up right where you left off, or clip your favourite moments and share them ✂
-          </motion.p>
-          <motion.div variants={rise} className="mt-7 flex flex-wrap gap-3">
+          </Rise>
+          <Rise i={4} className="mt-7 flex flex-wrap gap-3">
             <Button as={Link} to="/vods" viewTransition size="lg">
               <Play className="size-4" fill="currentColor" /> browse the archive
             </Button>
             <Button as="a" href={CHANNEL.twitch} target="_blank" rel="noopener noreferrer" variant="ghost" size="lg">
               <BrandIcon name="twitch" className="size-4" /> watch live
             </Button>
-          </motion.div>
+          </Rise>
         </div>
 
-        <motion.div variants={rise} className="flex items-center gap-4 font-dot text-[12px] text-dim">
+        <Rise i={5} className="flex items-center gap-4 font-dot text-[12px] text-dim">
           <span className="truncate">
             C:\{CHANNEL.name.toUpperCase()}&gt; <span className="text-petal/90">run archive.exe</span>
             <span className="animate-blink text-petal">_</span>
           </span>
           <span className="ml-auto hidden shrink-0 @xl:inline">SYS ♡ OK</span>
-        </motion.div>
-      </motion.div>
+        </Rise>
+      </div>
     </Window>
   );
 }

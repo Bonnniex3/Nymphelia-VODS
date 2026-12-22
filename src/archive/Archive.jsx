@@ -1,11 +1,11 @@
 import { useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { motion } from "motion/react";
 import { ALL_VODS, archiveStats, facets as getFacets, queryVods } from "../lib/vods";
 import { useMediaQuery } from "../lib/hooks";
 import { cn } from "../lib/cn";
 import { Button } from "../ui/Button";
 import { Led } from "../ui/Tag";
+import Enter from "../ui/Enter";
 import VodCard from "./VodCard";
 import EmptyArchive from "./EmptyArchive";
 import Pagination from "./Pagination";
@@ -14,6 +14,7 @@ import { FilterBar, FilterRail } from "./Filters";
 const DEFAULTS = { q: "", sort: "newest", year: "all", cat: "all" };
 const FACETS = { ...getFacets(ALL_VODS), total: ALL_VODS.length };
 const STATS = archiveStats(ALL_VODS);
+const CARD_FROM = { opacity: 0, transform: "translateY(18px) scale(0.97)" };
 
 function ArchiveHeading({ as: Heading, shown, range }) {
   return (
@@ -116,14 +117,10 @@ export default function Archive({ headingAs = "h2", className }) {
                 className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,272px),1fr))] gap-4 3xl:gap-5"
               >
                 {items.map((vod, i) => (
-                  <motion.div
-                    key={vod.id}
-                    initial={{ opacity: 0, y: 18, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{ duration: 0.45, delay: Math.min(i, 12) * 0.035, ease: [0.2, 0.8, 0.2, 1] }}
-                  >
-                    <VodCard vod={vod} className="h-full" />
-                  </motion.div>
+                  <Enter key={vod.id} from={CARD_FROM} duration={450} delay={Math.min(i, 12) * 35}>
+                    {/* On /vods the first cards on screen are the largest paint; on the home page the grid is below the fold. */}
+                    <VodCard vod={vod} className="h-full" priority={headingAs === "h1" && i < (hasRail ? 3 : 2)} />
+                  </Enter>
                 ))}
               </div>
             )}

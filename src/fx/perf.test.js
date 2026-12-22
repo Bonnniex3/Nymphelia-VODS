@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isSlow, isSoftwareRenderer, resolveFx } from "./perf";
+import { isSoftwareRenderer } from "./glContext";
+import { isSlow, resolveFx } from "./perf";
 
 describe("isSoftwareRenderer", () => {
   it("spots CPU-only WebGL renderers", () => {

@@ -1,16 +1,19 @@
-import { AnimatePresence, motion } from "motion/react";
+import { useLayoutEffect, useRef } from "react";
 import { History, VolumeX, X } from "lucide-react";
 import { clock } from "./time";
-import { EASE } from "./tw";
+import { EASE } from "../lib/anim";
+import { useReducedMotion } from "../lib/hooks";
+import Presence from "../ui/Presence";
 
-function Toast({ icon: Icon, children, action, onAction, onDismiss }) {
+const FROM = { opacity: 0, transform: "translateX(-10px) scale(0.96)" };
+
+function Toast({ show, icon: Icon, children, action, onAction, onDismiss }) {
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, x: -10, scale: 0.96 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: -10, scale: 0.96 }}
-      transition={{ duration: 0.3, ease: EASE }}
+    <Presence
+      show={show}
+      from={FROM}
+      duration={300}
+      calm
       role="status"
       className="pointer-events-auto flex items-center gap-2 rounded-full border border-line-strong bg-void/90 py-1 pr-1 pl-3 font-dot text-[12px] text-blush shadow-[0_10px_30px_-10px_rgb(0_0_0/0.9),0_0_20px_-8px_rgb(247_143_196/0.5)]"
     >
@@ -31,26 +34,46 @@ function Toast({ icon: Icon, children, action, onAction, onDismiss }) {
       >
         <X className="size-3.5" strokeWidth={2.4} />
       </button>
-    </motion.div>
+    </Presence>
   );
+}
+
+// When a toast above leaves (or one arrives), glide the others into their new place.
+function useGlide(ref, still) {
+  const tops = useRef(new Map());
+  useLayoutEffect(() => {
+    const seen = new Map();
+    const measure = () => {
+      for (const el of ref.current.children) {
+        const top = el.offsetTop;
+        const from = tops.current.get(el);
+        if (!still && from != null && from !== top) {
+          el.animate?.([{ transform: `translateY(${from - top}px)` }, { transform: "none" }], { duration: 300, easing: EASE, composite: "add" });
+        }
+        seen.set(el, top);
+      }
+      tops.current = seen;
+    };
+    measure();
+    // A toast leaves the DOM when its exit ends, without this component re-rendering.
+    const observer = new MutationObserver(measure);
+    observer.observe(ref.current, { childList: true });
+    return () => observer.disconnect();
+  });
 }
 
 // Little notices pinned to the top-left of the screen ("resumed at…", "sound off").
 export default function ScreenToasts({ resumeAt, muted, onStartOver, onUnmute, onDismiss }) {
+  const ref = useRef(null);
+  useGlide(ref, useReducedMotion());
   return (
-    <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 flex max-w-[calc(100%-1.25rem)] flex-col items-start gap-2 sm:top-3.5 sm:left-3.5">
-      <AnimatePresence>
-        {resumeAt != null && (
-          <Toast key="resume" icon={History} action="start over" onAction={onStartOver} onDismiss={() => onDismiss("resume")}>
-            resumed at <span className="text-petal">{clock(resumeAt)}</span>
-          </Toast>
-        )}
-        {muted && (
-          <Toast key="muted" icon={VolumeX} action="unmute" onAction={onUnmute} onDismiss={() => onDismiss("muted")}>
-            sound off
-          </Toast>
-        )}
-      </AnimatePresence>
+    <div ref={ref} className="pointer-events-none absolute top-2.5 left-2.5 z-20 flex max-w-[calc(100%-1.25rem)] flex-col items-start gap-2 sm:top-3.5 sm:left-3.5">
+      <Toast show={resumeAt != null} icon={History} action="start over" onAction={onStartOver} onDismiss={() => onDismiss("resume")}>
+        resumed at <span className="text-petal">{clock(resumeAt)}</span>
+      </Toast>
+      <Toast show={muted} icon={VolumeX} action="unmute" onAction={onUnmute} onDismiss={() => onDismiss("muted")}>
+        sound off
+      </Toast>
     </div>
   );
 }

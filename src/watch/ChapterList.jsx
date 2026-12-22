@@ -1,17 +1,17 @@
-import { motion } from "motion/react";
 import { ListVideo, Play } from "lucide-react";
 import Window from "../ui/Window";
 import { Tag } from "../ui/Tag";
 import { cn } from "../lib/cn";
 import ChapterArt from "./ChapterArt";
 import { clock, span } from "./time";
-import { RISE } from "./tw";
+import { useEnter } from "../lib/anim";
+import { RISE_FROM, RISE_MS } from "./tw";
 
 const TINTS = [
-  "bg-petal shadow-[0_0_12px_rgb(247_143_196/0.8)]",
-  "bg-sky shadow-[0_0_12px_rgb(195_166_255/0.8)]",
-  "bg-lilac shadow-[0_0_12px_rgb(143_122_230/0.8)]",
-  "bg-neon shadow-[0_0_12px_rgb(255_111_181/0.8)]",
+  ["bg-petal", "shadow-[0_0_12px_rgb(247_143_196/0.8)]"],
+  ["bg-sky", "shadow-[0_0_12px_rgb(195_166_255/0.8)]"],
+  ["bg-lilac", "shadow-[0_0_12px_rgb(143_122_230/0.8)]"],
+  ["bg-neon", "shadow-[0_0_12px_rgb(255_111_181/0.8)]"],
 ];
 
 const clamp01 = (n) => Math.min(1, Math.max(0, n));
@@ -31,8 +31,8 @@ function Timeline({ chapters, activeIndex, total, vodTime, onSeek }) {
             style={{ flexGrow: Math.max(ch.end, total * 0.012) }}
             className={cn(
               "h-full min-w-1 basis-0 rounded-full transition-[opacity,transform] duration-300 hover:opacity-100 hover:scale-y-[1.35]",
-              TINTS[i % TINTS.length],
-              i === activeIndex ? "opacity-100" : "opacity-30 shadow-none"
+              TINTS[i % TINTS.length][0],
+              i === activeIndex ? cn("opacity-100", TINTS[i % TINTS.length][1]) : "opacity-30 shadow-none"
             )}
           />
         ))}
@@ -50,18 +50,18 @@ function Timeline({ chapters, activeIndex, total, vodTime, onSeek }) {
 }
 
 // Sidebar "chapters.lst": game chapters, highlighting the one playing; click to seek.
-export default function ChapterList({ id, chapters, activeIndex, total, vodTime, playing, onSeek }) {
+export default function ChapterList({ id, chapters, activeIndex, total, vodTime, playing, onSeek, enterDelay }) {
+  const enter = useEnter(RISE_FROM, { duration: RISE_MS, delay: enterDelay, calm: true });
   return (
     <Window
-      as={motion.section}
-      variants={RISE}
+      ref={enter}
       id={id}
       tone="lilac"
       title="chapters.lst"
       foldable
       icon={<ListVideo className="size-3.5" strokeWidth={2.4} />}
       actions={
-        <Tag tone="lilac" className="h-5 px-1.5 text-[11px]">
+        <Tag tone="lilac" className="h-5 px-1.5 text-[11px] leading-[inherit]">
           {String(chapters.length).padStart(2, "0")}
         </Tag>
       }
@@ -109,7 +109,7 @@ export default function ChapterList({ id, chapters, activeIndex, total, vodTime,
                 </span>
                 {active ? (
                   <span className="flex shrink-0 flex-col items-end gap-1">
-                    <Tag tone="lilac" className="h-5 px-1.5 text-[10px]">
+                    <Tag tone="lilac" className="h-5 px-1.5 text-[10px] leading-[inherit]">
                       now
                     </Tag>
                     {playing && (

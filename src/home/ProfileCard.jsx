@@ -1,9 +1,7 @@
 import { Link } from "react-router-dom";
-import dayjs from "dayjs";
-import relativeTime from "dayjs/plugin/relativeTime";
-import PFP from "../assets/pfp.png";
+import PFP from "../assets/pfp.webp";
 import { CHANNEL, SOCIALS } from "../lib/channel";
-import { makeSlug } from "../lib/helpers";
+import { fromNow, makeSlug } from "../lib/helpers";
 import { ALL_VODS } from "../lib/vods";
 import { preloadWatch } from "../routes";
 import Thumb from "../ui/Thumb";
@@ -12,8 +10,6 @@ import BrandIcon from "../ui/BrandIcon";
 import Sparkle from "../ui/Sparkle";
 import { Tag } from "../ui/Tag";
 import Window from "../ui/Window";
-
-dayjs.extend(relativeTime);
 
 // Up to three latest streams; extra rows only appear when the viewport is tall enough.
 const RECENT_VISIBILITY = ["flex", "hidden xl:[@media(min-height:960px)]:flex", "hidden xl:[@media(min-height:1080px)]:flex"];
@@ -38,7 +34,7 @@ function RecentStreams({ className }) {
                 </div>
                 <div className="min-w-0">
                   <p className="line-clamp-2 text-[13px] leading-snug font-bold transition-colors group-hover/ls:text-petal">{vod.title}</p>
-                  <p className="mt-1 font-dot text-[11px] text-mute">{dayjs(vod.createdAt).fromNow()}</p>
+                  <p className="mt-1 font-dot text-[11px] text-mute">{fromNow(vod.createdAt)}</p>
                 </div>
               </Link>
             </li>

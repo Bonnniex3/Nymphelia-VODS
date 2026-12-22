@@ -8,7 +8,7 @@ export default function ChapterArt({ image, className }) {
   const [failed, setFailed] = useState(false);
   const src = chapterArt(image);
   return (
-    <span className={cn("relative block aspect-[3/4] shrink-0 overflow-hidden rounded-md border border-line bg-panel-3", className)}>
+    <span className={cn("relative block aspect-[3/4] shrink-0 overflow-hidden [:where(&)]:rounded-md border border-line bg-panel-3", className)}>
       {src && !failed ? (
         <img src={src} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} className="size-full object-cover" />
       ) : (

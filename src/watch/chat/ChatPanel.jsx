@@ -1,16 +1,18 @@
-import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { motion } from "motion/react";
-import { ArrowDown, ChevronDown, Clock, Heart, MessageSquareText, RotateCw, TriangleAlert } from "lucide-react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, Clock, Heart, MessageSquareText, RotateCw, TriangleAlert } from "lucide-react";
 import { CHANNEL } from "../../lib/channel";
 import { cn } from "../../lib/cn";
 import { Button } from "../../ui/Button";
-import Window from "../../ui/Window";
+import { useEnter } from "../../lib/anim";
 import { clock } from "../time";
-import { EYEBROW, RISE } from "../tw";
+import { EYEBROW, RISE_FROM, RISE_MS } from "../tw";
+import { ChatWindow, Skeleton } from "./ChatShell";
+import { OPEN_KEY, readFlag, saveFlag } from "./flags";
 import { readableColor } from "./color";
 import { TWITCH_ID } from "./config";
 import { colorIndex, videoTimeOf, windowStart } from "./replay";
 import { enrichFragments } from "./sevenTv";
+import { loadChatFonts } from "../../styles/fonts";
 import useChatCursor from "./useChatCursor";
 import useSevenTvEmotes from "./useSevenTvEmotes";
 import "./chat.css";
@@ -19,25 +21,9 @@ const EMPTY = [];
 // Fallback name colours for chatters without one of their own; the dot beside the name carries the same hue.
 const NAME_COLORS = ["text-petal", "text-sky", "text-blush", "text-lilac", "text-neon"];
 const DOT_COLORS = ["bg-petal", "bg-sky", "bg-blush", "bg-lilac", "bg-neon"];
-const OPEN_KEY = "nym-chat-open";
 const TIMES_KEY = "nym-chat-times";
 const AT_BOTTOM_PX = 24;
 const HANDLE = CHANNEL.handle.toLowerCase();
-
-const readFlag = (key) => {
-  try {
-    return localStorage.getItem(key) !== "0";
-  } catch {
-    return true;
-  }
-};
-const saveFlag = (key, on) => {
-  try {
-    localStorage.setItem(key, on ? "1" : "0");
-  } catch {
-    /* storage blocked: the preference is a nicety */
-  }
-};
 
 // An emote that fails to load (blocked CDN, deleted emote) falls back to its readable code.
 function Emote({ url, text }) {
@@ -141,25 +127,9 @@ function Note({ icon: Icon = MessageSquareText, title, children, action }) {
   );
 }
 
-function Skeleton() {
-  return (
-    <div role="status" aria-label="Loading chat" className="flex h-full flex-col justify-end gap-2.5 p-3">
-      {[64, 42, 80, 30, 72, 54].map((w, i) => (
-        <div key={i} aria-hidden="true" className="flex items-center gap-2">
-          <span className="h-2.5 w-11 shrink-0 rounded-full bg-panel-3" />
-          <span className="size-1.5 shrink-0 rounded-full bg-lilac/60" />
-          <span className="h-3 animate-pulse rounded-full bg-petal/20" style={{ width: `${w}%`, animationDelay: `${i * 0.15}s` }} />
-        </div>
-      ))}
-      <p className={cn(EYEBROW, "mt-1")}>
-        downloading chat<span className="animate-blink">…</span>
-      </p>
-    </div>
-  );
-}
-
 /** The scrolling message list: newest rows, follows the live edge unless scrolled up. */
 function Feed({ messages, end, offset, onSeek, times, emotes }) {
+  useEffect(loadChatFonts, []); // chat can hold any character
   const ref = useRef(null);
   const [follow, setFollow] = useState(true);
   const [leftAt, setLeftAt] = useState(0);
@@ -236,16 +206,15 @@ function Feed({ messages, end, offset, onSeek, times, emotes }) {
   );
 }
 
-const barButton =
-  "flex h-6 shrink-0 items-center gap-1 rounded-md border border-line-strong bg-ink/60 px-2 font-dot text-[11px] text-mute transition-colors hover:border-petal/60 hover:text-petal";
-
 /**
  * chat_replay.log: the stream's chat, in step with the video.
  *   chat: { status: none | loading | ready | error, messages, offset, error, retry }
  * The cursor reads the real Video.js clock (see useChatCursor), so pause, seeking either way,
  * playback speed and switching VODs (Watch is keyed by VOD, so a new panel starts clean) all hold.
  */
-export default function ChatPanel({ player, chat, onSeek, className }) {
+export default function ChatPanel({ player, chat, onSeek, enterDelay, className }) {
+  // No delay means the placeholder already made the entrance.
+  const enter = useEnter(enterDelay == null ? null : RISE_FROM, { duration: RISE_MS, delay: enterDelay, calm: true });
   const { status, messages, offset, error, retry } = chat;
   const [open, setOpen] = useState(() => readFlag(OPEN_KEY));
   const [times, setTimes] = useState(() => readFlag(TIMES_KEY));
@@ -297,25 +266,13 @@ export default function ChatPanel({ player, chat, onSeek, className }) {
   if (status === "none") return null;
 
   return (
-    <Window
-      as={motion.section}
-      variants={RISE}
-      tone="sky"
-      title="chat_replay.log"
-      icon={<MessageSquareText className="size-3.5" strokeWidth={2.4} />}
-      aria-label="Chat replay"
-      actions={
-        <button type="button" onClick={toggle} aria-expanded={open} aria-controls={bodyId} className={barButton}>
-          <ChevronDown className={cn("size-3 transition-transform", !open && "-rotate-90")} strokeWidth={2.6} />
-          {open ? "hide" : "show"}
-        </button>
-      }
-      className={cn(
-        open && (feed || status === "loading") && "h-[clamp(18rem,55dvh,30rem)] lg:h-[clamp(20rem,62dvh,40rem)]",
-        open && !(feed || status === "loading") && "h-auto min-h-48",
-        className
-      )}
-      bodyClassName={cn("flex min-h-0 flex-1 flex-col", !open && "hidden")}
+    <ChatWindow
+      ref={enter}
+      open={open}
+      onToggle={toggle}
+      tall={feed || status === "loading"}
+      bodyId={bodyId}
+      className={className}
     >
       <div id={bodyId} className="min-h-0 flex-1">
         {open && body}
@@ -347,6 +304,6 @@ export default function ChatPanel({ player, chat, onSeek, className }) {
           </button>
         </div>
       )}
-    </Window>
+    </ChatWindow>
   );
 }

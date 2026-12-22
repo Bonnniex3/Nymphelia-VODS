@@ -1,4 +1,4 @@
-import PFP from "../assets/pfp.png";
+import PFP from "../assets/pfp.webp";
 
 // Boot screen shown while a route chunk loads.
 export default function Loading({ label = "loading" }) {

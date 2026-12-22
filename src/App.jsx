@@ -1,14 +1,12 @@
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration, useLocation, useNavigation } from "react-router-dom";
-import { Analytics } from "@vercel/analytics/react";
 import Backdrop from "./shell/Backdrop";
 import CursorSparkles from "./fx/CursorSparkles";
 import TopBar from "./shell/TopBar";
 import Loading from "./shell/Loading";
 import ErrorBoundary from "./shell/ErrorBoundary";
-import Home from "./home/Home";
 import ArchivePage from "./archive/ArchivePage";
-import { loadNotFound, loadWatch } from "./routes";
+import { loadHome, loadNotFound, loadWatch } from "./routes";
 
 // Holographic progress bar under the taskbar while a lazy route chunk loads.
 function NavProgress() {
@@ -55,7 +53,7 @@ const router = createBrowserRouter([
     element: <Layout />,
     HydrateFallback: BootScreen,
     children: [
-      { path: "/", element: <Home /> },
+      { path: "/", lazy: () => loadHome().then((m) => ({ Component: m.default })) },
       { path: "/vods", element: <ArchivePage /> },
       { path: "/vod/:slug", lazy: () => loadWatch().then((m) => ({ Component: m.default })) },
       { path: "*", lazy: () => loadNotFound().then((m) => ({ Component: m.default })) },
@@ -63,11 +61,27 @@ const router = createBrowserRouter([
   },
 ]);
 
+// Vercel Web Analytics, once the page has settled. Its script records the current page
+// when it arrives, so the first view still counts.
+function useIdleAnalytics() {
+  useEffect(() => {
+    const load = () => import("@vercel/analytics").then(({ inject }) => inject({ framework: "react" }), () => {});
+    const idle = window.requestIdleCallback;
+    const id = idle ? idle(load, { timeout: 4000 }) : setTimeout(load, 2000);
+    return () => (idle ? window.cancelIdleCallback(id) : clearTimeout(id));
+  }, []);
+}
+
+// Fetch the home page's code once things are quiet, so going there is instant.
+function useIdlePrefetch() {
+  useEffect(() => {
+    const id = setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => loadHome().catch(() => {})), 2500);
+    return () => clearTimeout(id);
+  }, []);
+}
+
 export default function App() {
-  return (
-    <>
-      <RouterProvider router={router} />
-      <Analytics />
-    </>
-  );
+  useIdleAnalytics();
+  useIdlePrefetch();
+  return <RouterProvider router={router} />;
 }

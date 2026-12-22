@@ -1,7 +1,6 @@
-import dayjs from "dayjs";
 import { CHANNEL } from "../lib/channel";
 import { cn } from "../lib/cn";
-import { toHHMMSS } from "../lib/helpers";
+import { toHHMMSS, toMonthDay } from "../lib/helpers";
 import DotMatrix from "../fx/DotMatrix";
 import { Button, IconButton } from "../ui/Button";
 import BrandIcon from "../ui/BrandIcon";
@@ -48,7 +47,7 @@ export function OnAirTile({ className }) {
 function Stat({ label, value, tone = "petal" }) {
   return (
     <div className="rounded-xl border border-line bg-void/60 px-3 py-2.5">
-      <dd className={cn("font-dot text-[clamp(1.25rem,1.7vw,1.7rem)] leading-none tabular-nums", tone === "sky" ? "text-sky text-glow-sky" : "text-petal text-glow")}>{value}</dd>
+      <dd className={cn("font-dot text-[clamp(1.25rem,1.7vw,1.7rem)] leading-none tabular-nums", tone === "sky" ? "text-glow-sky" : "text-glow")}>{value}</dd>
       <dt className="mt-1.5 font-dot text-[10px] tracking-[0.25em] text-dim uppercase">{label}</dt>
     </div>
   );
@@ -95,7 +94,7 @@ export function StatsTile({ stats, className }) {
       <dl className="grid grid-cols-3 gap-2">
         <Stat label="vods" value={String(stats.count).padStart(3, "0")} />
         <Stat label="hours" value={String(Math.round(stats.hours)).padStart(3, "0")} tone="sky" />
-        <Stat label="latest" value={stats.latest ? dayjs(stats.latest).format("MM.DD") : "--.--"} />
+        <Stat label="latest" value={stats.latest ? toMonthDay(stats.latest) : "--.--"} />
       </dl>
       <dl className="grid grid-cols-2 gap-2 font-dot text-[12px]">
         {[

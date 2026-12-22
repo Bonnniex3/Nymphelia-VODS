@@ -1,6 +1,5 @@
-import { motion } from "motion/react";
 import { ArrowUpRight, Disc3 } from "lucide-react";
-import PFP from "../assets/pfp.png";
+import PFP from "../assets/pfp.webp";
 import Window from "../ui/Window";
 import BrandIcon from "../ui/BrandIcon";
 import Sparkle from "../ui/Sparkle";
@@ -12,7 +11,8 @@ import { ALL_VODS, categoryOf } from "../lib/vods";
 import { cn } from "../lib/cn";
 import { streamNumber } from "./data";
 import { ago, dateParts } from "./time";
-import { EYEBROW, RISE } from "./tw";
+import { useEnter } from "../lib/anim";
+import { EYEBROW, RISE_FROM, RISE_MS } from "./tw";
 
 const SEGMENTS = 12;
 
@@ -57,7 +57,8 @@ function Stat({ label, children, className }) {
 }
 
 // Sidebar "now_playing.vod": the page <h1>, date, length, progress, channel.
-export default function NowPlaying({ vod, time, duration, status, chapterCount, className }) {
+export default function NowPlaying({ vod, time, duration, status, chapterCount, enterDelay, className }) {
+  const enter = useEnter(RISE_FROM, { duration: RISE_MS, delay: enterDelay, calm: true });
   const now = useNow(60_000);
   const when = dateParts(vod.createdAt);
   const number = streamNumber(vod);
@@ -66,8 +67,7 @@ export default function NowPlaying({ vod, time, duration, status, chapterCount, 
 
   return (
     <Window
-      as={motion.section}
-      variants={RISE}
+      ref={enter}
       title="now_playing.vod"
       icon={<Disc3 className={cn("size-3.5", live && "animate-spin-slow")} strokeWidth={2.4} />}
       actions={

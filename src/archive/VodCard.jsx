@@ -1,8 +1,7 @@
 import { useRef } from "react";
 import { Link, useViewTransitionState } from "react-router-dom";
-import dayjs from "dayjs";
 import { Play, ListVideo } from "lucide-react";
-import { makeSlug } from "../lib/helpers";
+import { makeSlug, toShortDate } from "../lib/helpers";
 import { categoryOf, isNew, savedProgress, vodNumber } from "../lib/vods";
 import { cn } from "../lib/cn";
 import { preloadWatch } from "../routes";
@@ -11,7 +10,7 @@ import { Led, Tag } from "../ui/Tag";
 
 // Holographic trading-card style VOD tile: tilts toward the pointer, foil sheen,
 // and morphs into the player via the View Transitions API.
-export default function VodCard({ vod, className }) {
+export default function VodCard({ vod, className, priority = false }) {
   const to = `/vod/${makeSlug(vod)}`;
   const morphing = useViewTransitionState(to);
   const ref = useRef(null);
@@ -61,6 +60,9 @@ export default function VodCard({ vod, className }) {
         >
           <Thumb
             vod={vod}
+            sizes="(max-width: 599px) calc(100vw - 50px), (min-width: 1280px) 340px, 400px"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : undefined}
             className="transition-[transform,filter] duration-500 ease-snap group-hover/card:scale-[1.06] group-hover/card:brightness-[0.72] group-hover/card:saturate-[1.15]"
           />
           {/* holographic foil that follows the pointer */}
@@ -110,7 +112,7 @@ export default function VodCard({ vod, className }) {
           <div className="flex items-center gap-2 font-dot text-[12px] tracking-wide text-mute">
             <span className="text-petal/80">№{vodNumber(vod)}</span>
             <span className="text-dim">✦</span>
-            <time dateTime={vod.createdAt}>{dayjs(vod.createdAt).format("MMM D, YYYY")}</time>
+            <time dateTime={vod.createdAt}>{toShortDate(vod.createdAt)}</time>
           </div>
           <h3 className="line-clamp-2 text-[15px] leading-snug font-bold text-cream transition-colors group-hover/card:text-petal">
             {vod.title}

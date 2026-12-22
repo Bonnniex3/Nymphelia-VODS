@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import { motion, MotionConfig } from "motion/react";
 import { MonitorPlay, Scissors } from "lucide-react";
 import Window from "../ui/Window";
 import Thumb from "../ui/Thumb";
+import { PLAYER_SIZES, playerPoster } from "../lib/thumbs";
 import { Tag } from "../ui/Tag";
 import { convertTimestamp, toHMS } from "../lib/helpers";
 import { durationSeconds, neighbours } from "../lib/vods";
@@ -18,15 +18,13 @@ import Deck from "./Deck";
 import NowPlaying from "./NowPlaying";
 import ChapterList from "./ChapterList";
 import MoreVods from "./MoreVods";
-import ChatPanel from "./chat/ChatPanel";
-import TriggerPanel from "./chat/TriggerPanel";
-import useChatReplay from "./chat/useChatReplay";
-import useTriggers from "./chat/useTriggers";
+import ChatShell from "./chat/ChatShell";
+import useLazyChat from "./chat/useLazyChat";
 import SignalLost from "./SignalLost";
 import useCopy from "./useCopy";
 import useAmbient from "./useAmbient";
 import { activeChapterIndex, driveLink, findVod, parseClip } from "./data";
-import { STAGGER } from "./tw";
+import { riseDelay } from "./tw";
 
 const STATUS = {
   idle: { label: "standby", dot: "bg-mute" },
@@ -42,7 +40,7 @@ function StatusPill({ status, clipMode }) {
   return (
     <span className="flex items-center gap-2.5">
       {clipMode && (
-        <Tag tone="sky" className="h-5 gap-1 px-1.5 text-[11px]">
+        <Tag tone="sky" className="h-5 gap-1 px-1.5 text-[11px] leading-[inherit]">
           <Scissors className="size-3" strokeWidth={2.4} /> clip
         </Tag>
       )}
@@ -98,14 +96,18 @@ function WatchView({ vod, slug }) {
   const [clipTitle, setClipTitle] = useState("");
   const [hint, setHint] = useState(null);
   const [copied, copy] = useCopy();
-  const glow = useAmbient(player, vod.thumbnail_url);
-  const chat = useChatReplay(vod);
-  const triggers = useTriggers(chat);
+  const glow = useAmbient(player, playerPoster(vod.thumbnail_url));
 
   const { newer, older } = useMemo(() => neighbours(vod), [vod]);
   const chapters = vod.chapters?.length ? vod.chapters : null;
   const download = driveLink(vod);
   const clipMode = clip != null;
+
+  // Chat (and the triggers read from it) loads once the player is up.
+  const Chat = useLazyChat(Boolean(vod.chat && player));
+  const [chatReadyAtMount] = useState(() => Chat != null);
+  // Sidebar windows enter in order; chat only takes a slot if this VOD has it.
+  const slot = vod.chat ? 1 : 0;
 
   useEffect(() => {
     document.title = clip ? (clip.name ? `${clip.name} - Clip` : `Clip - ${vod.title}`) : `${vod.title} - VOD`;
@@ -214,7 +216,7 @@ function WatchView({ vod, slug }) {
       : [];
 
   return (
-    <MotionConfig reducedMotion="user">
+    <>
       <main className="relative flex-1 lg:h-[calc(100dvh-var(--topbar-h))] lg:min-h-0 lg:flex-none lg:overflow-hidden">
         <div className="gutter-x flex flex-col gap-4 py-3 sm:py-4 lg:h-full lg:flex-row lg:gap-5">
           {/* ── main column ── */}
@@ -247,7 +249,7 @@ function WatchView({ vod, slug }) {
                     style={{ viewTransitionName: "vod-media" }}
                   >
                     {/* Poster underlay: what the view-transition snapshot sees before Video.js boots. */}
-                    <Thumb vod={vod} loading="eager" className="absolute inset-0" />
+                    <Thumb vod={vod} loading="eager" fetchPriority="high" sizes={PLAYER_SIZES} className="absolute inset-0" />
                     <Player
                       key={vod.id}
                       vod={vod}
@@ -308,15 +310,16 @@ function WatchView({ vod, slug }) {
           </div>
 
           {/* ── sidebar ── */}
-          <motion.div
-            variants={STAGGER}
-            initial="hidden"
-            animate="show"
+          <div
             className="watch-aside relative z-10 flex flex-col gap-4 *:shrink-0 md:grid md:grid-cols-2 md:items-start lg:flex lg:items-stretch lg:-mr-2.5 lg:w-[344px] lg:shrink-0 lg:overflow-y-auto lg:pr-2.5 lg:pb-3 xl:w-[392px] 2xl:w-[432px]"
           >
-            <ChatPanel player={live} chat={chat} onSeek={seek} className="md:col-span-2" />
-            <TriggerPanel triggers={triggers} time={time} onSeek={seek} className="md:col-span-2" />
-            <NowPlaying vod={vod} time={time} duration={duration} status={status} chapterCount={chapters?.length ?? 0} className="md:col-span-2" />
+            {vod.chat &&
+              (Chat ? (
+                createElement(Chat, { vod, player: live, time, onSeek: seek, enterDelay: chatReadyAtMount ? riseDelay(0) : null, className: "md:col-span-2" })
+              ) : (
+                <ChatShell enterDelay={riseDelay(0)} className="md:col-span-2" />
+              ))}
+            <NowPlaying vod={vod} time={time} duration={duration} status={status} chapterCount={chapters?.length ?? 0} enterDelay={riseDelay(slot)} className="md:col-span-2" />
             {chapters && (
               <ChapterList
                 id="chapters"
@@ -326,14 +329,15 @@ function WatchView({ vod, slug }) {
                 vodTime={vodTime}
                 playing={status === "playing"}
                 onSeek={seek}
+                enterDelay={riseDelay(slot + 1)}
               />
             )}
-            <MoreVods vod={vod} wide={!chapters} className={chapters ? undefined : "md:col-span-2"} />
-          </motion.div>
+            <MoreVods vod={vod} wide={!chapters} enterDelay={riseDelay(slot + (chapters ? 2 : 1))} className={chapters ? undefined : "md:col-span-2"} />
+          </div>
         </div>
       </main>
 
       <ProgressMarks player={player} duration={duration} ticks={ticks} ranges={ranges} />
-    </MotionConfig>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 /**
- * Minimal WebGL plumbing shared by HalftoneField and PfpMatrix.
+ * Minimal WebGL plumbing shared by the background (halftone.js) and PfpMatrix.
  *
  * Shaders are written once against a few macros so the same source compiles as GLSL ES 3.00
  * (WebGL2) or GLSL ES 1.00 (WebGL1 fallback):
@@ -7,44 +7,6 @@
  *   VARYING     varying                  (out|in / varying)
  *   FRAG_COLOR  fragment output          (out vec4 / gl_FragColor)
  */
-
-export const GL_ATTRS = {
-  alpha: true,
-  premultipliedAlpha: true,
-  antialias: false,
-  depth: false,
-  stencil: false,
-  preserveDrawingBuffer: false,
-  powerPreference: "low-power",
-};
-
-/** Returns `{ gl, webgl2 }` or null. */
-export function getGLContext(canvas, attrs = GL_ATTRS) {
-  try {
-    let gl = canvas.getContext("webgl2", attrs);
-    if (gl) return { gl, webgl2: true };
-    gl = canvas.getContext("webgl", attrs) || canvas.getContext("experimental-webgl", attrs);
-    if (gl) return { gl, webgl2: false };
-  } catch {
-    // fall through
-  }
-  return null;
-}
-
-let support = null;
-
-/** 2 = WebGL2, 1 = WebGL1, 0 = none. Probed once with a throwaway context. */
-export function detectWebGL() {
-  if (support !== null) return support;
-  support = 0;
-  if (typeof document === "undefined") return support;
-  const probe = getGLContext(document.createElement("canvas"));
-  if (probe) {
-    support = probe.webgl2 ? 2 : 1;
-    probe.gl.getExtension("WEBGL_lose_context")?.loseContext();
-  }
-  return support;
-}
 
 const VS_PRELUDE = {
   2: "#version 300 es\n#define ATTR in\n#define VARYING out\nprecision highp float;\n",
@@ -60,35 +22,52 @@ function compile(gl, type, src) {
   const sh = gl.createShader(type);
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
-  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-    const log = gl.getShaderInfoLog(sh);
-    gl.deleteShader(sh);
-    throw new Error(`[fx] shader compile failed: ${log}`);
-  }
   return sh;
 }
 
-/** Compile + link. Returns `{ program, uniforms: {name: location}, attribs: {name: index} }`. */
-export function createProgram(gl, webgl2, vsBody, fsBody, uniformNames = [], attribNames = []) {
+/**
+ * Compile + link without blocking on the result. `onReady` later gets
+ * `{ program, uniforms: {name: location}, attribs: {name: index} }`. With
+ * KHR_parallel_shader_compile the driver builds off the main thread and we poll; without it the
+ * status is still read in a later task. Returns a cancel function; errors are logged.
+ */
+export function createProgram(gl, webgl2, vsBody, fsBody, uniformNames, attribNames, onReady) {
   const v = webgl2 ? 2 : 1;
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
   const vs = compile(gl, gl.VERTEX_SHADER, VS_PRELUDE[v] + vsBody);
   const fs = compile(gl, gl.FRAGMENT_SHADER, FS_PRELUDE[v] + fsBody);
   const program = gl.createProgram();
   gl.attachShader(program, vs);
   gl.attachShader(program, fs);
   gl.linkProgram(program);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-    const log = gl.getProgramInfoLog(program);
-    gl.deleteProgram(program);
-    throw new Error(`[fx] program link failed: ${log}`);
-  }
-  const uniforms = {};
-  for (const n of uniformNames) uniforms[n] = gl.getUniformLocation(program, n);
-  const attribs = {};
-  for (const n of attribNames) attribs[n] = gl.getAttribLocation(program, n);
-  return { program, uniforms, attribs };
+  let timer = 0;
+
+  const check = () => {
+    if (gl.isContextLost()) return;
+    if (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
+      timer = setTimeout(check, 16);
+      return;
+    }
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.warn(
+        `[fx] shader build failed: ${gl.getProgramInfoLog(program)} ${gl.getShaderInfoLog(vs)} ${gl.getShaderInfoLog(fs)}`,
+      );
+      return;
+    }
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    const uniforms = {};
+    for (const n of uniformNames) uniforms[n] = gl.getUniformLocation(program, n);
+    const attribs = {};
+    for (const n of attribNames) attribs[n] = gl.getAttribLocation(program, n);
+    onReady({ program, uniforms, attribs });
+  };
+  timer = setTimeout(check, 0);
+
+  return () => {
+    clearTimeout(timer);
+    if (!gl.isContextLost()) gl.deleteProgram(program);
+  };
 }
 
 /**

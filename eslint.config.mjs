@@ -26,7 +26,7 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    files: ["scripts/fetch-vods.js", "api/**/*.js", "**/*.cjs"],
+    files: ["scripts/fetch-vods.js", "scripts/thumbnail-variants.js", "api/**/*.js", "**/*.cjs"],
     languageOptions: { sourceType: "commonjs", globals: { ...globals.node } },
   },
   {
