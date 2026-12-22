@@ -7,6 +7,7 @@ import { useFx } from "./perf.js";
 import { watchActivity } from "./observe.js";
 import { PALETTE, hexToRgb, mixRgb, parseColor, rgba } from "./palette.js";
 import { getPointer, subscribePointer } from "./pointer.js";
+import { fadeIn, isBooted, scheduleTask } from "./schedule.js";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export { textToDotColumns };
@@ -19,7 +20,8 @@ export { textToDotColumns };
  *   - the unlit grid (and, for static/fit signs, the lit text too) is baked once per resize into
  *     an offscreen "background" canvas; a frame starts with a single drawImage of it;
  *   - lit dots are pre-rendered sprites (core + soft halo) blitted with "lighter" compositing,
- *     never per-frame shadowBlur;
+ *     never per-frame shadowBlur. A marquee pre-stacks them into an atlas of column patterns, so
+ *     a frame costs a few blits per column instead of one per dot;
  *   - marquee: the dots never move. Each frame the text pattern shifts by a fractional number
  *     of columns and every dot crossfades between "lit in column n" and "lit in column n+1".
  *     That temporal anti-aliasing reads as smooth scrolling while staying a true LED grid;
@@ -34,6 +36,8 @@ const FIT_PAD = 1; // dot columns of frame either side of a "fit" sign
 const HEAT_DECAY = 0.32; // s
 const SHEEN_PERIOD = 7; // s, fit mode: a highlight sweeps across the sign this often
 const SHEEN_SWEEP = 1.5; // s
+const MARQUEE_FPS = 30; // the crossfade keeps the scroll smooth at this rate
+const PER_ROW = 16; // column patterns per atlas row
 
 function makeCanvas(size) {
   const c = document.createElement("canvas");
@@ -58,6 +62,7 @@ export default function DotMatrix({
   ariaLabel,
 }) {
   const canvasRef = useRef(null);
+  const shown = useRef(false);
   const reduced = usePrefersReducedMotion();
   const { lite } = useFx();
   const rows = DOT_FONT_ROWS + 2 * padY;
@@ -68,8 +73,8 @@ export default function DotMatrix({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!ctx) return undefined;
+    if (!canvas) return undefined;
+    let ctx = null;
 
     const fit = mode === "fit";
     const marquee = mode === "marquee" && !reduced;
@@ -79,10 +84,12 @@ export default function DotMatrix({
     const unitText = marquee && text && !/\s$/.test(text) ? `${text} ` : text;
     const unit = textToDotColumns(unitText, gap);
     const U = unit.length;
-    const lit = parseColor(color).slice(0, 3);
-
-    const bg = document.createElement("canvas");
-    const bgCtx = bg.getContext("2d");
+    let lit = null;
+    let bg = null;
+    let bgCtx = null;
+    let atlas = null; // marquee: the lit dots of each column pattern, stacked
+    const slots = new Uint8Array(1 << DOT_FONT_ROWS); // column mask -> atlas slot
+    let colH = 0;
     let W = 0;
     let H = 0;
     let dpr = 1;
@@ -104,6 +111,8 @@ export default function DotMatrix({
     let rect = null;
     let active = false;
     let pointerNear = false;
+    let lastMoveAt = 0;
+    let movedSince = 0; // frames after the pointer stopped, while its heat settles
     let sheenTimer = 0;
     const sheenStart = performance.now();
 
@@ -158,19 +167,20 @@ export default function DotMatrix({
     function buildBackground(r) {
       bg.width = cw;
       bg.height = ch;
-      // Unlit grid: one path of arcs, filled once.
-      bgCtx.fillStyle = offColor;
-      bgCtx.beginPath();
+      // Unlit grid: draw one dot, stamp it along a row, then stamp the row down the panel.
       const h = spriteSize / 2;
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-          const cx = colX[x] + h;
-          const cy = rowY[y] + h;
-          bgCtx.moveTo(cx + r, cy);
-          bgCtx.arc(cx, cy, r, 0, TAU);
-        }
-      }
-      bgCtx.fill();
+      const dot = makeCanvas(spriteSize);
+      const g = dot.getContext("2d");
+      g.fillStyle = offColor;
+      g.beginPath();
+      g.arc(h, h, r, 0, TAU);
+      g.fill();
+      const row = document.createElement("canvas");
+      row.width = cw;
+      row.height = spriteSize;
+      const rowCtx = row.getContext("2d");
+      for (let x = 0; x < cols; x++) rowCtx.drawImage(dot, colX[x], 0);
+      for (let y = 0; y < rows; y++) bgCtx.drawImage(row, 0, rowY[y]);
       if (marquee) return;
       // Static / fit: bake the lit text in too.
       bgCtx.globalCompositeOperation = "lighter";
@@ -202,6 +212,7 @@ export default function DotMatrix({
       for (let y = 0; y < rows; y++) rowY[y] = Math.round(oy + (y + 0.5) * pd - spriteSize / 2);
       heat = new Float32Array(cols * rows);
       heatMax = 0;
+      if (marquee && U) buildAtlas();
 
       if (!marquee) {
         // Left/right aligned text keeps a one-dot inset when there's room. Text that doesn't fit
@@ -247,6 +258,41 @@ export default function DotMatrix({
       return a + (b - a) * f;
     }
 
+    // Every pattern the crossfade can ask for: lit in both neighbours, or in only one of them.
+    function buildAtlas() {
+      const masks = new Set();
+      for (let i = 0; i < U; i++) {
+        const ma = unit[i];
+        const mb = unit[(i + 1) % U];
+        for (const m of [ma & mb, ma & ~mb, mb & ~ma]) if (m) masks.add(m);
+      }
+      colH = rowY[rows - 1] - rowY[0] + spriteSize;
+      atlas = document.createElement("canvas");
+      atlas.width = PER_ROW * spriteSize;
+      atlas.height = Math.max(1, Math.ceil(masks.size / PER_ROW)) * colH;
+      const g = atlas.getContext("2d");
+      g.globalCompositeOperation = "lighter";
+      let slot = 0;
+      for (const mask of masks) {
+        slots[mask] = slot;
+        const sx = (slot % PER_ROW) * spriteSize;
+        const sy = ((slot / PER_ROW) | 0) * colH;
+        for (let y = 0; y < DOT_FONT_ROWS; y++) {
+          if (mask & (1 << y)) g.drawImage(spriteLit, sx, sy + rowY[y + padY] - rowY[0]);
+        }
+        slot++;
+      }
+    }
+
+    function blit(mask, x, alpha) {
+      if (!mask || alpha <= 0) return;
+      const slot = slots[mask];
+      const sx = (slot % PER_ROW) * spriteSize;
+      const sy = ((slot / PER_ROW) | 0) * colH;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(atlas, sx, sy, spriteSize, colH, colX[x], rowY[0], spriteSize, colH);
+    }
+
     function drawMarquee() {
       if (!U) return;
       const base = Math.floor(offset);
@@ -255,15 +301,9 @@ export default function DotMatrix({
         const ia = (base + x) % U;
         const ma = unit[ia];
         const mb = unit[(ia + 1) % U];
-        const m = ma | mb;
-        if (!m) continue;
-        const px = colX[x];
-        for (let y = 0; y < DOT_FONT_ROWS; y++) {
-          const bit = 1 << y;
-          if (!(m & bit)) continue;
-          ctx.globalAlpha = ma & bit ? (mb & bit ? 1 : 1 - f) : f;
-          ctx.drawImage(spriteLit, px, rowY[y + padY]);
-        }
+        blit(ma & mb, x, 1);
+        blit(ma & ~mb, x, 1 - f);
+        blit(mb & ~ma, x, f);
       }
     }
 
@@ -383,24 +423,65 @@ export default function DotMatrix({
       updateHeat(dt);
       if (marquee && U) offset = (offset + (speed * dt) / pitchCss) % U;
       draw(now);
-      if (marquee) return true;
+      const moveAt = getPointer().time;
+      movedSince = moveAt === lastMoveAt ? movedSince + dt : 0;
+      lastMoveAt = moveAt;
+      if (marquee) {
+        // The pointer trail keeps its full rate; the scroll alone doesn't need it.
+        loop.setFps(pointerNear && movedSince < 0.5 && !lite ? 60 : MARQUEE_FPS);
+        return true;
+      }
       // Static / fit signs only animate while something is happening, then sleep.
-      const busy = heatMax > 0.004 || pointerNear || (sheenOn && sheenPhase(now) <= SHEEN_SWEEP);
+      const sweeping = sheenOn && sheenPhase(now) <= SHEEN_SWEEP;
+      // A resting pointer holds a steady glow: once the trail has faded, nothing changes.
+      const stirred = (heatMax > 0.004 || pointerNear) && movedSince < 2;
+      loop.setFps(stirred && !lite ? 60 : MARQUEE_FPS);
+      const busy = stirred || sweeping;
       if (!busy) scheduleSheen();
       return busy;
     }
 
-    const loop = createLoop(frame, lite ? 30 : 60);
+    const loop = createLoop(frame, MARQUEE_FPS);
 
     const relayout = () => {
       if (layout()) draw(performance.now());
     };
-    relayout();
     const ro = new ResizeObserver(relayout);
-    ro.observe(canvas);
+
+    let ready = false;
+    const run = () => {
+      if (!ready) return;
+      if (active) {
+        if (marquee || sheenOn) loop.start();
+      } else {
+        loop.stop();
+        clearTimeout(sheenTimer);
+      }
+    };
+
+    const init = () => {
+      ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      lit = parseColor(color).slice(0, 3);
+      bg = document.createElement("canvas");
+      bgCtx = bg.getContext("2d");
+      relayout();
+      if (!shown.current && !isBooted()) fadeIn(canvas);
+      shown.current = true;
+      ro.observe(canvas);
+      ready = true;
+      run();
+    };
+    // After start-up (route changes, toggles) a sign is cheap enough to draw at once.
+    let cancelInit = null;
+    if (isBooted()) init();
+    else cancelInit = scheduleTask(init, { el: canvas });
 
     const invalidateRect = () => {
       rect = null;
+      if (!pointerNear || !active) return;
+      movedSince = 0; // the sign moved under a resting pointer
+      loop.start();
     };
     window.addEventListener("scroll", invalidateRect, { passive: true, capture: true });
     window.addEventListener("resize", invalidateRect);
@@ -408,7 +489,9 @@ export default function DotMatrix({
     const unsubPointer = canInteract
       ? subscribePointer({
           move: (p) => {
-            if (!active || loop.running) return;
+            if (!ready || !active) return;
+            if (loop.running && !marquee) loop.setFps(60);
+            if (loop.running) return;
             if (!rect) rect = canvas.getBoundingClientRect();
             const R = Math.max(62, pitchCss * 2.4);
             if (
@@ -425,15 +508,11 @@ export default function DotMatrix({
 
     const unwatch = watchActivity(canvas, (a) => {
       active = a;
-      if (a) {
-        if (marquee || sheenOn) loop.start();
-      } else {
-        loop.stop();
-        clearTimeout(sheenTimer);
-      }
+      run();
     });
 
     return () => {
+      cancelInit?.();
       loop.stop();
       clearTimeout(sheenTimer);
       unwatch();

@@ -8,6 +8,10 @@
     <meta name="theme-color" content="#0a0408" />
     <meta name="color-scheme" content="dark" />
     <title>Nymphelia VODs</title>
+    <script>
+      // Watch pages stream from the Internet Archive: open that connection while the app loads.
+      if (location.pathname.startsWith("/vod/")) document.head.insertAdjacentHTML("beforeend", '<link rel="preconnect" href="https://archive.org">');
+    </script>
     <meta name="description" content="Watch all of Nymphelia's VODs!" />
 
     <!-- Google / Search Engine Tags -->

@@ -1,21 +1,24 @@
 import { Link } from "react-router-dom";
-import { motion } from "motion/react";
 import { ArrowRight, Scissors } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Led } from "../ui/Tag";
 import Sparkle from "../ui/Sparkle";
 import { clock, span } from "./time";
-import { EASE } from "./tw";
+import Enter from "../ui/Enter";
+
+const FROM = { opacity: 0, transform: "translateY(-8px)" };
 
 // Shown above the player when the page was opened from a clip link (?s=&e=&n=).
 export default function ClipBanner({ clip, slug }) {
   return (
-    <motion.section
+    <Enter
+      as="section"
       aria-label="Shared clip"
       className="relative shrink-0 overflow-hidden rounded-2xl border border-sky/30 bg-panel/80 shadow-[0_0_40px_-18px_rgb(195_166_255/0.7)]"
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease: EASE, delay: 0.05 }}
+      from={FROM}
+      duration={450}
+      delay={50}
+      calm
     >
       <div
         aria-hidden="true"
@@ -55,6 +58,6 @@ export default function ClipBanner({ clip, slug }) {
           watch full VOD <ArrowRight className="size-3.5" strokeWidth={2.6} />
         </Button>
       </div>
-    </motion.section>
+    </Enter>
   );
 }

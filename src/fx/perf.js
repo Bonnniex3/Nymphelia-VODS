@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { probeContext } from "./glContext.js";
 import { usePrefersReducedMotion } from "./media.js";
 
 /*
@@ -13,11 +14,8 @@ import { usePrefersReducedMotion } from "./media.js";
 
 const MODE_KEY = "fx-mode"; // the visitor's choice: "full" | "lite"
 const AUTO_KEY = "fx-auto"; // this session's frame-rate verdict: "lite"
-
-const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|mesa offscreen/i;
-
-/** True for renderer names of CPU-only WebGL implementations. */
-export const isSoftwareRenderer = (name) => SOFTWARE.test(String(name || ""));
+const SOFTWARE_KEY = "fx-software"; // this session's acceleration check: "1" | "0"
+const PROBE_AFTER = 10000; // ms
 
 /** Median frame interval over the limit (ms) = the page is struggling. Needs enough samples. */
 export function isSlow(frameTimes, limit = 34) {
@@ -32,23 +30,6 @@ export function resolveFx({ user, software, slow }) {
   if (software) return { lite: true, source: "auto", reason: "no graphics acceleration" };
   if (slow) return { lite: true, source: "auto", reason: "running slowly" };
   return { lite: false, source: "auto", reason: null };
-}
-
-/**
- * No hardware acceleration? A context with failIfMajorPerformanceCaveat is refused when the
- * only WebGL on offer is a software one; no WebGL at all counts too.
- */
-export function detectSoftwareRendering() {
-  try {
-    const gl = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true });
-    if (!gl) return true;
-    const info = gl.getExtension("WEBGL_debug_renderer_info");
-    const name = `${gl.getParameter(gl.RENDERER)} ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ""}`;
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return isSoftwareRenderer(name);
-  } catch {
-    return true;
-  }
 }
 
 function read(area, key) {
@@ -67,14 +48,25 @@ function write(area, key, value) {
   }
 }
 
-let software = false;
+let software = null; // unknown until probed
 let state = resolveFx({ user: null, software: false, slow: false });
 const listeners = new Set();
 
 function update() {
-  state = resolveFx({ user: read("localStorage", MODE_KEY), software, slow: read("sessionStorage", AUTO_KEY) === "lite" });
+  state = resolveFx({ user: read("localStorage", MODE_KEY), software: software === true, slow: read("sessionStorage", AUTO_KEY) === "lite" });
   document.documentElement.dataset.fx = state.lite ? "lite" : "full";
   for (const listener of listeners) listener();
+}
+
+/**
+ * No hardware acceleration? The background finds out when it opens its WebGL context, so the
+ * check costs no extra one; the answer is cached for the session.
+ */
+export function reportSoftware(value) {
+  if (software === value) return;
+  software = value;
+  write("sessionStorage", SOFTWARE_KEY, value ? "1" : "0");
+  update();
 }
 
 /**
@@ -115,8 +107,15 @@ function startFrameWatchdog() {
 /** Call once before the first render, so the page never flashes the wrong mode. */
 export function initFx() {
   if (typeof window === "undefined") return;
-  software = detectSoftwareRendering();
+  const cached = read("sessionStorage", SOFTWARE_KEY);
+  if (cached !== null) software = cached === "1";
   update();
+  // Normally the background answers this with its own context; this covers it never starting.
+  if (software === null) {
+    setTimeout(() => {
+      if (software === null) reportSoftware(probeContext(document.createElement("canvas")).software);
+    }, PROBE_AFTER);
+  }
   startFrameWatchdog();
 }
 

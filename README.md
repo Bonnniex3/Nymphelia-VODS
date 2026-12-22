@@ -20,13 +20,13 @@ Y2K cyber-kawaii, dark mode: the site is styled as Nymphelia's own little operat
 
 | Effect | Where | File |
 | --- | --- | --- |
-| WebGL2 halftone field that flows, follows the cursor, ripples on click and parallaxes on scroll | page background | `src/fx/HalftoneField.jsx` |
+| WebGL2 halftone field that flows, follows the cursor, ripples on click and parallaxes on scroll | page background | `src/fx/HalftoneField.jsx`, drawn in a worker by `src/fx/halftone.js` |
 | LED dot-matrix displays with a hand-built 5×7 font | ticker, `on_air.led`, footer sign, 404 | `src/fx/DotMatrix.jsx`, `src/fx/dotFont.js` |
 | Kawaii katakana "digital rain" | hero, 404 | `src/fx/KanaRain.jsx` |
 | The pfp re-drawn as an interactive halftone portrait | hero | `src/fx/PfpMatrix.jsx` |
 | Sparkle cursor trail | everywhere (fine pointers only) | `src/fx/CursorSparkles.jsx` |
 
-Every effect pauses off-screen, in a hidden tab and during fullscreen video, and falls back to a static frame under `prefers-reduced-motion`.
+Every effect pauses off-screen, in a hidden tab and during fullscreen video, and falls back to a static frame under `prefers-reduced-motion`. They start after the first paint and share one frame loop (`src/fx/loop.js`); small CSS ornaments hold still while the page scrolls.
 
 **Palette** — her colours on a near-black plum base. Tokens live in the `@theme` block of `src/styles/index.css` (Tailwind 4, so `bg-panel`, `text-petal`, … are generated from them):
 
@@ -40,16 +40,16 @@ Every effect pauses off-screen, in a hidden tab and during fullscreen video, and
 | `sky` | `#C3A6FF` | secondary accent (her eyes) |
 | `lilac` | `#8F7AE6` | holographic gradient |
 
-**Type** (self-hosted via Fontsource): **Unbounded** for display, **DotGothic16** for dot-matrix labels, timecodes and Japanese accents, **M PLUS Rounded 1c** for body text (handles Japanese VOD titles).
+**Type** (self-hosted via Fontsource, cut down at build time to the characters the site and its VOD titles use; the full fonts load only where chat needs them): **Unbounded** for display, **DotGothic16** for dot-matrix labels, timecodes and Japanese accents, **M PLUS Rounded 1c** for body text (handles Japanese VOD titles).
 
-The only character art on the site is her pfp (`src/assets/pfp.png`). `public/meta_image.png` and `src/assets/default_thumbnail.png` are rendered from the HTML templates in `scripts/brand/` (`node scripts/brand/render.cjs` with Playwright available).
+The only character art on the site is her pfp (`src/assets/pfp.png`). `public/meta_image.png` and `src/assets/default_thumbnail.png` are rendered from the HTML templates in `scripts/brand/` (`node scripts/brand/render.cjs` with Playwright available). The site itself loads the smaller `pfp.webp` and `default_thumbnail.webp`, which the same script writes; run it after changing the pfp.
 
 ## Tech stack
 
 - **React 19** + **Vite 8** (Rolldown)
 - **Tailwind CSS 4** (CSS-first config, container queries)
 - **React Router 7** data router, with the **View Transitions API** morphing a VOD card into the player
-- **Motion** for entrance animations
+- Web Animations for entrances (`src/lib/anim.js`)
 - **Video.js 8** with `videojs-hotkeys` for playback
 - Raw **WebGL2 / Canvas 2D** for the dot-matrix effects (no graphics library)
 - **lucide-react** icons, **simple-icons** brand marks
@@ -58,7 +58,7 @@ The only character art on the site is her pfp (`src/assets/pfp.png`). `public/me
 
 ## How it works
 
-Videos are hosted on the Internet Archive at `archive.org/download/{collectionId}/{vodId}.mp4`. The build script (`scripts/fetch-vods.js`) hits the IA metadata API for each configured collection, parses date/title out of the filename, downloads thumbnails into `public/thumbnails/`, and writes a single `src/vods/data/vods.json` manifest the frontend reads.
+Videos are hosted on the Internet Archive at `archive.org/download/{collectionId}/{vodId}.mp4`. The build script (`scripts/fetch-vods.js`) hits the IA metadata API for each configured collection, parses date/title out of the filename, downloads thumbnails into `public/thumbnails/` (plus resized AVIF/WebP copies in `public/thumbnails/v/`), and writes a single `src/vods/data/vods.json` manifest the frontend reads.
 
 The player page (`/vod/:slug`) embeds the IA MP4 directly into a Video.js instance — no IA iframe — so styling, hotkeys, and UX are fully ours.
 
@@ -121,6 +121,8 @@ This site runs the same frontend as [MeoyumiVODS](https://github.com/Bonnniex3/M
 ```bash
 node scripts/meoyumi-sync/sync.mjs ../MeoyumiVODS
 ```
+
+> **Careful:** this site has loading and rendering optimizations that MeoyumiVODS does not have yet. Syncing replaces `src/`, `vite.config.mjs` and `package.json`, which would undo them. Bring them to MeoyumiVODS first.
 
 It copies Meoyumi's `src/`, configs and brand templates, swaps in the colours, name and socials from [scripts/meoyumi-sync/brand.json](scripts/meoyumi-sync/brand.json), re-applies this fork's own additions (`scripts/meoyumi-sync/overlay/`) and runs `npm install`. This repo's VOD data, `scripts/fetch-vods.js`, `.env` and pfp are left alone.
 

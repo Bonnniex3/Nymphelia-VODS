@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { buildThumbnailVariants } = require('./thumbnail-variants');
 
 // Featured items shown in the homepage spotlight hero.
 // Map of IA identifier -> custom thumbnail path (served from /public), or null to use the IA thumbnail.
@@ -96,6 +97,23 @@ if (!fs.existsSync(THUMBNAILS_DIR)) {
     fs.mkdirSync(THUMBNAILS_DIR, { recursive: true });
 }
 
+// archive.org drops some connections when many files are fetched at once, so try again before
+// giving up: a thumbnail that isn't downloaded is served full size from archive.org instead.
+async function download(url, attempts = 4) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            const response = await fetch(url);
+            if (response.ok) return Buffer.from(await response.arrayBuffer());
+            const error = new Error(`HTTP ${response.status} - ${response.statusText}`);
+            error.permanent = response.status < 500 && response.status !== 429;
+            throw error;
+        } catch (error) {
+            if (error.permanent || attempt === attempts) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 1000 * attempt + Math.random() * 1000));
+        }
+    }
+}
+
 async function downloadThumbnail(url, filename) {
     const destPath = path.join(THUMBNAILS_DIR, filename);
     if (fs.existsSync(destPath)) {
@@ -103,11 +121,7 @@ async function downloadThumbnail(url, filename) {
     }
 
     try {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`HTTP ${response.status} - ${response.statusText}`);
-        
-        const arrayBuffer = await response.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
+        const buffer = await download(url);
         fs.writeFileSync(destPath, buffer);
         console.log(`  -> Downloaded thumbnail: ${filename}`);
         return `/thumbnails/${filename}`;
@@ -391,6 +405,12 @@ async function fetchVods() {
     } catch (error) {
         console.error('Error saving combined VODs:', error);
         process.exit(1);
+    }
+
+    try {
+        await buildThumbnailVariants(allVods.map((v) => v.thumbnail_url));
+    } catch (error) {
+        console.warn('Skipping resized thumbnails:', error.message);
     }
 }
 

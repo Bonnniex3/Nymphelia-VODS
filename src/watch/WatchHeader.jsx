@@ -1,11 +1,11 @@
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Keyboard } from "lucide-react";
 import { IconButton } from "../ui/Button";
 import Window from "../ui/Window";
 import { vodPath } from "./data";
-import { EASE } from "./tw";
+import Enter from "../ui/Enter";
+import Presence from "../ui/Presence";
 
 const KEYS = [
   [["space"], "play / pause"],
@@ -15,6 +15,9 @@ const KEYS = [
   [["f"], "fullscreen"],
   [["0", "9"], "jump to 0–90%"],
 ];
+
+const PANEL_FROM = { opacity: 0, transform: "translateY(-6px) scale(0.97)" };
+const HEADER_FROM = { opacity: 0, transform: "translateY(-6px)" };
 
 function Kbd({ children }) {
   return (
@@ -58,18 +61,16 @@ function Hotkeys() {
       >
         <Keyboard className="size-[18px]" strokeWidth={2} />
       </IconButton>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            id={panelId}
-            role="dialog"
-            aria-label="Keyboard shortcuts"
-            className="absolute top-full right-0 z-50 mt-2 w-72 origin-top-right"
-            initial={{ opacity: 0, y: -6, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.97 }}
-            transition={{ duration: 0.2, ease: EASE }}
-          >
+      <Presence
+        show={open}
+        from={PANEL_FROM}
+        duration={200}
+        calm
+        id={panelId}
+        role="dialog"
+        aria-label="Keyboard shortcuts"
+        className="absolute top-full right-0 z-50 mt-2 w-72 origin-top-right"
+      >
             <Window
               title="hotkeys.txt"
               onClose={() => setOpen(false)}
@@ -95,9 +96,7 @@ function Hotkeys() {
                 </p>
               </dl>
             </Window>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </Presence>
     </div>
   );
 }
@@ -120,12 +119,7 @@ function NavButton({ to, label, tipAlign, className, children }) {
 // Back button · breadcrumb (archive / title) · older / newer · hotkeys.
 function WatchHeader({ vod, newer, older }) {
   return (
-    <motion.div
-      className="relative z-30 flex h-10 shrink-0 items-center gap-3"
-      initial={{ opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, ease: EASE }}
-    >
+    <Enter className="relative z-30 flex h-10 shrink-0 items-center gap-3" from={HEADER_FROM} duration={400} calm>
       <IconButton as={Link} to="/vods" viewTransition label="back to archive" tip="bottom">
         <ArrowLeft className="size-[18px]" strokeWidth={2.2} />
       </IconButton>
@@ -163,7 +157,7 @@ function WatchHeader({ vod, newer, older }) {
         </NavButton>
         <Hotkeys />
       </div>
-    </motion.div>
+    </Enter>
   );
 }
 

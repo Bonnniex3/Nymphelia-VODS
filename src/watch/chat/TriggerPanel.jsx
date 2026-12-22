@@ -1,12 +1,12 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
 import { ChevronDown, Flower2, LocateFixed } from "lucide-react";
+import { useEnter } from "../../lib/anim";
 import { useLiteFx } from "../../fx/perf";
 import { cn } from "../../lib/cn";
 import { Tag } from "../../ui/Tag";
 import Window from "../../ui/Window";
 import { clock, span } from "../time";
-import { RISE } from "../tw";
+import { RISE_FROM, RISE_MS } from "../tw";
 import { activeTriggerIndex, seekTimeOf } from "./triggers";
 import "./triggers.css";
 
@@ -18,9 +18,9 @@ const FOLLOW_AT = 1 / 3;
 
 // Every colour lives here, so a re-theme only touches this block.
 const SKIN = {
-  row: "border-transparent hover:border-line hover:bg-panel-2",
-  rowPast: "text-blush/60 hover:text-cream",
-  rowNext: "text-blush/90 hover:text-cream",
+  row: "hover:border-line hover:bg-panel-2",
+  rowPast: "border-transparent text-blush/60 hover:text-cream",
+  rowNext: "border-transparent text-blush/90 hover:text-cream",
   rowActive:
     "border-petal/40 bg-[linear-gradient(90deg,rgb(247_143_196/0.17),rgb(143_122_230/0.06))] text-cream shadow-[0_0_24px_-12px_rgb(247_143_196/0.9)]",
   chip: "border-line-strong bg-ink/60 text-mute group-hover:border-petal/50 group-hover:text-petal",
@@ -161,6 +161,7 @@ const Row = memo(function Row({ trigger, active, past, onSeek }) {
  */
 export default function TriggerPanel({ triggers, time, onSeek, className }) {
   const [open, setOpen] = useState(readOpen);
+  const enter = useEnter(RISE_FROM, { duration: RISE_MS, calm: true });
   const still = useLiteFx();
   const listRef = useRef(null);
   const bodyId = useId();
@@ -180,15 +181,14 @@ export default function TriggerPanel({ triggers, time, onSeek, className }) {
 
   return (
     <Window
-      as={motion.section}
-      variants={RISE}
+      ref={enter}
       tone="petal"
       title="triggers.lst"
       icon={<Flower2 className="size-3.5" strokeWidth={2.4} />}
       aria-label="ASMR triggers"
       actions={
         <>
-          <Tag className="h-5 px-1.5 text-[11px] tabular-nums">
+          <Tag className="h-5 px-1.5 text-[11px] leading-[inherit] tabular-nums">
             {String(count).padStart(2, "0")}
             <span className="sr-only"> triggers</span>
           </Tag>

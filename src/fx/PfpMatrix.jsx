@@ -1,16 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { getDpr, sizeCanvas } from "./dpr.js";
-import {
-  createProgram,
-  detectWebGL,
-  getGLContext,
-  maxPointSize,
-  releaseContextLater,
-} from "./gl.js";
+import { createProgram, maxPointSize, releaseContextLater } from "./gl.js";
+import { getGLContext } from "./glContext.js";
 import { createLoop } from "./loop.js";
 import { useLiteFx } from "./perf.js";
 import { watchActivity } from "./observe.js";
 import { PALETTE, hexToRgb } from "./palette.js";
+import { scheduleTask } from "./schedule.js";
 
 /*
  * PfpMatrix: the avatar re-printed as a halftone dot matrix.
@@ -32,6 +28,7 @@ const IMPULSE_RADIUS = 150;
 const SPRING_K = 170;
 const SPRING_C = 13;
 const MAX_DPR = 2;
+const IDLE_FPS = 20; // only the breathing wave moves: hundredths of a px per frame
 
 const VERTEX = /* glsl */ `
 ATTR vec2 a_pos;    // dot centre, CSS px
@@ -114,27 +111,33 @@ const mix = (a, b, t) => a + (b - a) * t;
 // Decoded pixels per src, shared across mounts (StrictMode, route changes).
 const imageCache = new Map();
 
+function samplePixels(img) {
+  const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, w, h);
+  return { data: g.getImageData(0, 0, w, h).data, w, h };
+}
+
 function loadPixels(src) {
   let p = imageCache.get(src);
   if (!p) {
     p = new Promise((resolve, reject) => {
       const img = new Image();
       img.decoding = "async";
-      img.onload = () => {
-        try {
-          const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
-          const w = Math.max(1, Math.round(img.naturalWidth * scale));
-          const h = Math.max(1, Math.round(img.naturalHeight * scale));
-          const c = document.createElement("canvas");
-          c.width = w;
-          c.height = h;
-          const g = c.getContext("2d", { willReadFrequently: true });
-          g.drawImage(img, 0, 0, w, h);
-          resolve({ data: g.getImageData(0, 0, w, h).data, w, h });
-        } catch (err) {
-          reject(err); // e.g. a tainted cross-origin image
-        }
-      };
+      const sample = () =>
+        scheduleTask(() => {
+          try {
+            resolve(samplePixels(img));
+          } catch (err) {
+            reject(err); // e.g. a tainted cross-origin image
+          }
+        });
+      img.onload = () => (img.decode ? img.decode().then(sample, sample) : sample());
       img.onerror = reject;
       img.src = src;
     });
@@ -387,7 +390,6 @@ export default function PfpMatrix({
 }) {
   const canvasRef = useRef(null);
   const reduced = useLiteFx(); // still frame: reduced motion or lite effects
-  const [glSupport] = useState(detectWebGL);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -403,14 +405,17 @@ export default function PfpMatrix({
     let dots = null;
     let active = false;
 
-    // GL state
-    const ctxInfo = glSupport ? getGLContext(canvas) : null;
-    const gl = ctxInfo?.gl;
+    // GL state, created once the canvas is first on screen
+    let ctxInfo = null;
+    let gl = null;
+    let cancelBuild = null;
+    let cancelDots = null;
+    let started = false;
     let prog = null;
     let attrBuf = null;
     let offBuf = null;
     let maxPoint = 64;
-    let lost = gl ? gl.isContextLost() : false;
+    let lost = false;
 
     // springs
     let n = 0;
@@ -425,19 +430,29 @@ export default function PfpMatrix({
     let py = -1e4;
     let pStr = 0;
     let pTarget = 0;
+    // pointer events land here and are applied once per frame
+    let clientX = 0;
+    let clientY = 0;
+    let moved = false;
+    let boop = false;
+    let movedAt = 0;
+    let rect = null;
 
-    function setupGL() {
-      prog = createProgram(gl, ctxInfo.webgl2, VERTEX, FRAGMENT, UNIFORMS, ATTRIBS);
-      attrBuf = gl.createBuffer();
-      offBuf = gl.createBuffer();
-      maxPoint = maxPointSize(gl);
-      gl.disable(gl.DEPTH_TEST);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    function setupGL(onReady) {
+      cancelBuild = createProgram(gl, ctxInfo.webgl2, VERTEX, FRAGMENT, UNIFORMS, ATTRIBS, (built) => {
+        prog = built;
+        attrBuf = gl.createBuffer();
+        offBuf = gl.createBuffer();
+        maxPoint = maxPointSize(gl);
+        gl.disable(gl.DEPTH_TEST);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        onReady();
+      });
     }
 
     function uploadDots() {
-      if (!gl || lost || !dots) return;
+      if (!gl || lost || !prog || !dots) return;
       gl.bindBuffer(gl.ARRAY_BUFFER, attrBuf);
       gl.bufferData(gl.ARRAY_BUFFER, dots.attrs, gl.STATIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER, offBuf);
@@ -556,73 +571,8 @@ export default function PfpMatrix({
       return !settled;
     }
 
-    const loop = createLoop((now, dt) => {
-      if (lost || !dots) return true;
-      if (introStart < 0) introStart = now; // intro plays the first time it's on screen
-      pStr += (pTarget - pStr) * (1 - Math.exp(-dt * 8));
-      if (pTarget === 0 && pStr < 0.002) pStr = 0;
-      const moving = stepSprings(dt);
-      render(now);
-      const intro = (now - introStart) / 1000 < INTRO_TOTAL;
-      loop.setFps(intro || moving || pTarget ? 60 : 30); // idle breathing doesn't need 60
-      return true;
-    }, 60);
-
-    const sync = () => {
-      if (active && gl && !lost && !reduced && dots) loop.start();
-      else loop.stop();
-    };
-
-    const relayout = () => {
-      if (disposed || lost) return;
-      if (layout()) render(performance.now());
-      sync();
-    };
-
-    if (gl && !lost) {
-      try {
-        setupGL();
-      } catch (err) {
-        console.warn(err);
-        return undefined;
-      }
-    }
-
-    loadPixels(src)
-      .then((px0) => {
-        if (disposed) return;
-        pixels = px0;
-        relayout();
-      })
-      .catch(() => {});
-
-    const ro = new ResizeObserver(relayout);
-    ro.observe(canvas);
-
-    const unwatch = watchActivity(canvas, (a) => {
-      active = a;
-      sync();
-    });
-
-    const local = (e) => {
-      const r = canvas.getBoundingClientRect();
-      px = e.clientX - r.left;
-      py = e.clientY - r.top;
-    };
-    const onMove = (e) => {
-      local(e);
-      if (pStr < 0.01) pStr = 0.01;
-      pTarget = 1;
-      settled = false;
-    };
-    const onLeave = () => {
-      pTarget = 0;
-    };
-    const onDown = (e) => {
-      local(e);
-      pTarget = 1;
-      if (!dots) return;
-      // A little "boop": kick nearby dots outward.
+    // A little "boop": kick nearby dots outward.
+    function kick() {
       const at = dots.attrs;
       for (let i = 0; i < n; i++) {
         const dx = at[i * 7] - px;
@@ -635,8 +585,114 @@ export default function PfpMatrix({
         vel[i * 2 + 1] += (dy / d) * fo;
       }
       settled = false;
+    }
+
+    function readPointer() {
+      if (!moved) return;
+      moved = false;
+      if (!rect) rect = canvas.getBoundingClientRect();
+      px = clientX - rect.left;
+      py = clientY - rect.top;
+      if (boop) kick();
+      boop = false;
+    }
+
+    const loop = createLoop((now, dt) => {
+      if (lost || !dots) return true;
+      if (introStart < 0) introStart = now; // intro plays the first time it's on screen
+      readPointer();
+      pStr += (pTarget - pStr) * (1 - Math.exp(-dt * 8));
+      if (pTarget === 0 && pStr < 0.002) pStr = 0;
+      const moving = stepSprings(dt);
+      render(now);
+      const intro = (now - introStart) / 1000 < INTRO_TOTAL;
+      loop.setFps(intro || moving || now - movedAt < 500 ? 60 : IDLE_FPS);
+      return true;
+    }, 60);
+
+    const sync = () => {
+      if (active && gl && prog && !lost && !reduced && dots) loop.start();
+      else loop.stop();
     };
-    if (canInteract && gl) {
+
+    // Sampling and building the dots is its own task, apart from context and shader work.
+    const relayout = () => {
+      if (disposed || lost || !pixels || (gl && !prog)) return;
+      cancelDots?.();
+      cancelDots = null;
+      const apply = () => {
+        rect = null;
+        if (layout()) render(performance.now());
+        sync();
+      };
+      if (dots) apply(); // a resize: repaint before the browser does
+      else cancelDots = scheduleTask(apply, { el: canvas });
+    };
+
+    const ro = new ResizeObserver(relayout);
+
+    const load = () =>
+      loadPixels(src)
+        .then((px0) => {
+          if (disposed) return;
+          pixels = px0;
+          relayout();
+        })
+        .catch(() => {});
+
+    // Not started while hidden (narrow screens): no context, no shaders, no image work.
+    let cancelStart = null;
+    const start = () => {
+      started = true;
+      cancelStart = scheduleTask(
+        () => {
+          ctxInfo = getGLContext(canvas);
+          gl = ctxInfo?.gl ?? null;
+          ro.observe(canvas);
+          if (!gl) {
+            load(); // no WebGL: the 2D fallback below
+            return;
+          }
+          lost = gl.isContextLost();
+          canvas.addEventListener("webglcontextlost", onLost);
+          canvas.addEventListener("webglcontextrestored", onRestored);
+          if (!lost) setupGL(load);
+        },
+        { el: canvas },
+      );
+    };
+
+    const unwatch = watchActivity(canvas, (a) => {
+      active = a;
+      if (a && !started) start();
+      else sync();
+    });
+
+    const onMove = (e) => {
+      clientX = e.clientX;
+      clientY = e.clientY;
+      moved = true;
+      movedAt = performance.now();
+      if (pStr < 0.01) pStr = 0.01;
+      pTarget = 1;
+      settled = false;
+      loop.setFps(60);
+    };
+    const onLeave = () => {
+      pTarget = 0;
+      movedAt = performance.now();
+    };
+    const onDown = (e) => {
+      boop = true;
+      onMove(e);
+    };
+    const invalidateRect = () => {
+      rect = null;
+    };
+    if (canInteract) {
+      window.addEventListener("scroll", invalidateRect, { passive: true, capture: true });
+      window.addEventListener("resize", invalidateRect);
+      canvas.addEventListener("pointerenter", invalidateRect, { passive: true });
       canvas.addEventListener("pointermove", onMove, { passive: true });
       canvas.addEventListener("pointerdown", onDown, { passive: true });
       canvas.addEventListener("pointerleave", onLeave, { passive: true });
@@ -647,27 +703,23 @@ export default function PfpMatrix({
       e.preventDefault();
       lost = true;
       prog = null;
+      cancelBuild?.();
       loop.stop();
     };
     const onRestored = () => {
       lost = false;
-      try {
-        setupGL();
-      } catch (err) {
-        console.warn(err);
-        return;
-      }
-      uploadDots();
-      render(performance.now());
-      sync();
+      setupGL(() => {
+        if (!pixels) return load();
+        uploadDots();
+        render(performance.now());
+        sync();
+      });
     };
-    if (gl) {
-      canvas.addEventListener("webglcontextlost", onLost);
-      canvas.addEventListener("webglcontextrestored", onRestored);
-    }
 
     return () => {
       disposed = true;
+      cancelStart?.();
+      cancelDots?.();
       loop.stop();
       unwatch();
       ro.disconnect();
@@ -675,18 +727,21 @@ export default function PfpMatrix({
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("pointercancel", onLeave);
+      canvas.removeEventListener("pointerenter", invalidateRect);
+      window.removeEventListener("scroll", invalidateRect, { capture: true });
+      window.removeEventListener("resize", invalidateRect);
+      cancelBuild?.();
       if (gl) {
         canvas.removeEventListener("webglcontextlost", onLost);
         canvas.removeEventListener("webglcontextrestored", onRestored);
         if (!gl.isContextLost()) {
           if (attrBuf) gl.deleteBuffer(attrBuf);
           if (offBuf) gl.deleteBuffer(offBuf);
-          if (prog) gl.deleteProgram(prog.program);
         }
         releaseContextLater(canvas, gl);
       }
     };
-  }, [src, cell, tint, round, interactive, reduced, glSupport]);
+  }, [src, cell, tint, round, interactive, reduced]);
 
   return (
     <div className={className} style={{ position: "relative", aspectRatio: "1 / 1" }}>

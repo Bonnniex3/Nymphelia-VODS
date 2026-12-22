@@ -1,6 +1,5 @@
 import { memo, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "motion/react";
 import { ArrowRight, Clapperboard, Play } from "lucide-react";
 import Window from "../ui/Window";
 import Thumb from "../ui/Thumb";
@@ -9,7 +8,8 @@ import { ALL_VODS, categoryOf, durationSeconds, neighbours } from "../lib/vods";
 import { cn } from "../lib/cn";
 import { readPosition, vodPath } from "./data";
 import { shortDate } from "./time";
-import { RISE } from "./tw";
+import { useEnter } from "../lib/anim";
+import { RISE_FROM, RISE_MS } from "./tw";
 
 const MORE = 8;
 
@@ -57,7 +57,8 @@ function VodRow({ vod, label, labelTone = "sky", progress = 0 }) {
 }
 
 // Sidebar "up_next.lst": the neighbouring streams, then the most recent others.
-function MoreVods({ vod, wide = false, className }) {
+function MoreVods({ vod, wide = false, enterDelay, className }) {
+  const enter = useEnter(RISE_FROM, { duration: RISE_MS, delay: enterDelay, calm: true });
   const { newer, older } = neighbours(vod);
   const taken = new Set([vod.id, newer?.id, older?.id]);
   const recent = ALL_VODS.filter((v) => !taken.has(v.id)).slice(0, MORE);
@@ -78,8 +79,7 @@ function MoreVods({ vod, wide = false, className }) {
 
   return (
     <Window
-      as={motion.section}
-      variants={RISE}
+      ref={enter}
       tone="sky"
       title="up_next.lst"
       foldable

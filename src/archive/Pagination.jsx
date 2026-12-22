@@ -36,7 +36,7 @@ export default function Pagination({ page, totalPages, onPage }) {
             className={cn(
               btn,
               p === page
-                ? "border-petal bg-petal/[0.14] text-petal text-glow shadow-[0_0_20px_-6px_rgb(247_143_196/0.8)]"
+                ? "border-petal bg-petal/[0.14] text-glow shadow-[0_0_20px_-6px_rgb(247_143_196/0.8)]"
                 : "border-line bg-ink/60 text-blush/70 hover:border-petal/50 hover:text-cream"
             )}
           >

@@ -21,6 +21,8 @@ export default function useAmbient(player, poster) {
   const still = useLiteFx();
   const targets = useRef(new Set());
   const buffer = useRef(null);
+  const shown = useRef(new Set()); // targets on screen (they're display:none on narrow screens)
+  const observer = useRef(null);
 
   const getBuffer = () => {
     if (!buffer.current) {
@@ -48,8 +50,22 @@ export default function useAmbient(player, poster) {
       canvas.width = W;
       canvas.height = H;
       targets.current.add(canvas);
+      if (typeof IntersectionObserver === "undefined") shown.current.add(canvas);
+      else {
+        observer.current ??= new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) shown.current.add(entry.target);
+            else shown.current.delete(entry.target);
+          }
+        });
+        observer.current.observe(canvas);
+      }
       flush();
-      return () => targets.current.delete(canvas);
+      return () => {
+        observer.current?.unobserve(canvas);
+        shown.current.delete(canvas);
+        targets.current.delete(canvas);
+      };
     },
     [flush]
   );
@@ -85,18 +101,32 @@ export default function useAmbient(player, poster) {
     };
     const snap = () => draw(1);
     const tick = () => {
-      if (player.paused() || player.isFullscreen() || document.hidden) return;
+      if (!shown.current.size || player.isFullscreen() || document.hidden) return;
       draw(0.3);
     };
 
-    const id = reduced ? 0 : setInterval(tick, 180);
+    // The timer only runs while the video does.
+    let id = 0;
+    const halt = () => {
+      clearInterval(id);
+      id = 0;
+    };
+    const follow = () => {
+      if (!reduced && !id) id = setInterval(tick, 180);
+    };
     const events = ["seeked", "pause", "playing"];
     player.on(events, snap);
+    player.on("playing", follow);
+    player.on(["pause", "ended", "emptied"], halt);
+    if (!player.paused()) follow();
 
     return () => {
       cancelled = true;
-      clearInterval(id);
-      if (!player.isDisposed()) player.off(events, snap);
+      halt();
+      if (player.isDisposed()) return;
+      player.off(events, snap);
+      player.off("playing", follow);
+      player.off(["pause", "ended", "emptied"], halt);
     };
   }, [player, poster, reduced, still, flush]);
 

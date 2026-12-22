@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { NavLink, Link, useLocation } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
 import { Archive, Diamond, House, Menu, Radio, X } from "lucide-react";
-import PFP from "../assets/pfp.png";
+import PFP from "../assets/pfp.webp";
 import { CHANNEL, SOCIALS } from "../lib/channel";
 import { useNow } from "../lib/hooks";
 import { useFx } from "../fx/perf";
 import { cn } from "../lib/cn";
 import BrandIcon from "../ui/BrandIcon";
+import Presence from "../ui/Presence";
 import Sparkle from "../ui/Sparkle";
 
 const NAV = [
@@ -15,10 +15,14 @@ const NAV = [
   { to: "/vods", label: "archive", icon: Archive },
 ];
 
+const SHEET_FROM = { opacity: 0, clipPath: "circle(0% at 100% 0%)" };
+const TIME_FMT = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const DATE_FMT = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "2-digit", month: "short" });
+
 function Clock({ compact = false }) {
   const now = useNow(1000);
-  const parts = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).formatToParts(now);
-  const date = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "2-digit", month: "short" }).format(now);
+  const parts = TIME_FMT.formatToParts(now);
+  const date = compact ? null : DATE_FMT.format(now);
   return (
     <div className="flex items-center gap-3 rounded-xl border border-line bg-ink/70 px-3 py-1.5" title={now.toLocaleString()}>
       {!compact && <span className="hidden font-dot text-[11px] uppercase tracking-wider text-mute 2xl:inline">{date}</span>}
@@ -99,7 +103,7 @@ function StartButton() {
 
 function NavTabs({ onNavigate, vertical = false }) {
   return (
-    <nav aria-label="Main" className={cn("flex gap-1", vertical && "flex-col gap-2")}>
+    <nav aria-label="Main" className={cn("flex", vertical ? "flex-col gap-2" : "gap-1")}>
       {NAV.map(({ to, label, icon: Icon, end }) => (
         <NavLink
           key={to}
@@ -196,19 +200,15 @@ export default function TopBar() {
         </div>
       </header>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            key="sheet"
-            className="fixed inset-0 z-50 flex flex-col bg-void/95 backdrop-blur-xl md:hidden"
-            initial={{ opacity: 0, clipPath: "circle(0% at 100% 0%)" }}
-            animate={{ opacity: 1, clipPath: "circle(150% at 100% 0%)" }}
-            exit={{ opacity: 0, clipPath: "circle(0% at 100% 0%)" }}
-            transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Menu"
-          >
+      <Presence
+        show={open}
+        from={SHEET_FROM}
+        duration={450}
+        className="fixed inset-0 z-50 flex flex-col bg-void/95 backdrop-blur-xl [clip-path:circle(150%_at_100%_0%)] md:hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu"
+      >
             <div className="gutter-x flex h-[var(--topbar-h)] shrink-0 items-center justify-between border-b border-line">
               <StartButton />
               <button
@@ -243,9 +243,7 @@ export default function TopBar() {
               <FxToggle wide />
               <p className="mt-auto font-dot text-xs text-dim">{CHANNEL.kana} ✦ every stream, archived ♡</p>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </Presence>
     </>
   );
 }

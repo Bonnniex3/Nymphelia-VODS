@@ -10,14 +10,14 @@ const BRANDS = {
   discord: siDiscord,
 };
 
-export default function BrandIcon({ name, className, title }) {
+export default function BrandIcon({ name, className = "size-5", title }) {
   const icon = BRANDS[name];
   if (!icon) return null;
   return (
     <svg
       viewBox="0 0 24 24"
       fill="currentColor"
-      className={cn("inline-block size-5 shrink-0", className)}
+      className={cn("inline-block shrink-0", className)}
       role={title ? "img" : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}

@@ -3,8 +3,9 @@ import canAutoPlay from "can-autoplay";
 import "videojs-hotkeys";
 import VideoJS from "./VideoJS";
 import { toSeconds } from "../lib/helpers";
+import { playerPoster } from "../lib/thumbs";
 import { clearPosition, readPosition, savePosition, sourceOf } from "./data";
-import FALLBACK_POSTER from "../assets/default_thumbnail.jpg";
+import FALLBACK_POSTER from "../assets/default_thumbnail.webp";
 
 const HOTKEYS = {
   alwaysCaptureHotkeys: true,
@@ -51,7 +52,7 @@ export default function Player({ vod, startAt = 0, clip = null, className, ...ca
       fill: true,
       liveui: true,
       playsinline: true,
-      poster: vod.thumbnail_url || FALLBACK_POSTER,
+      poster: playerPoster(vod.thumbnail_url) || FALLBACK_POSTER,
       playbackRates: [0.5, 1, 1.25, 1.5, 2],
       controlBar: {
         skipButtons: { backward: 10, forward: 10 },

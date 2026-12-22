@@ -1,7 +1,8 @@
 // Re-renders public/meta_image.png and src/assets/default_thumbnail.jpg from the
-// HTML templates in this folder. Needs Playwright with Chromium available, e.g.
+// HTML templates in this folder, and the WebP copies of the pfp and thumbnail the site loads. Needs Playwright with Chromium available, e.g.
 //   npx -y -p playwright@1.56.1 -c "node scripts/brand/render.cjs"
 const path = require("node:path");
+const sharp = require("sharp");
 const { chromium } = require("playwright");
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -23,4 +24,7 @@ const JOBS = [
     console.log(`wrote ${out}`);
   }
   await browser.close();
+  const assets = path.join(ROOT, "src/assets");
+  await sharp(path.join(assets, "pfp.png")).resize(512, 512, { withoutEnlargement: true }).webp({ quality: 82 }).toFile(path.join(assets, "pfp.webp"));
+  await sharp(path.join(assets, "default_thumbnail.jpg")).webp({ quality: 82 }).toFile(path.join(assets, "default_thumbnail.webp"));
 })();

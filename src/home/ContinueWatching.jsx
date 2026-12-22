@@ -10,11 +10,14 @@ import Window from "../ui/Window";
 // "Pick up where you left off": VODs with saved watch progress. Renders nothing
 // until the visitor has started watching something.
 export default function ContinueWatching({ className }) {
-  const [items] = useState(() =>
-    ALL_VODS.map((vod) => ({ vod, progress: savedProgress(vod) }))
-      .filter((r) => r.progress != null && r.progress < 0.97)
-      .slice(0, 4)
-  );
+  const [items] = useState(() => {
+    const found = [];
+    for (const vod of ALL_VODS) {
+      const progress = savedProgress(vod);
+      if (progress != null && progress < 0.97 && found.push({ vod, progress }) === 4) break;
+    }
+    return found;
+  });
   if (items.length === 0) return null;
 
   return (

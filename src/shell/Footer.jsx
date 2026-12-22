@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowUp } from "lucide-react";
-import PFP from "../assets/pfp.png";
+import PFP from "../assets/pfp.webp";
 import { CHANNEL, CREDITS, SOCIALS } from "../lib/channel";
 import DotMatrix from "../fx/DotMatrix";
 import BrandIcon from "../ui/BrandIcon";

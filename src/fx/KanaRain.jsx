@@ -4,6 +4,7 @@ import { createLoop } from "./loop.js";
 import { useLiteFx } from "./perf.js";
 import { watchActivity } from "./observe.js";
 import { PALETTE, hexToRgb, mixRgb, rgba } from "./palette.js";
+import { fadeIn, scheduleTask } from "./schedule.js";
 
 /*
  * KanaRain: kawaii digital rain.
@@ -68,6 +69,7 @@ const BASE_STYLE = {
 
 export default function KanaRain({ className, fontSize = 16, density = 0.8, speed = 1 }) {
   const canvasRef = useRef(null);
+  const shown = useRef(false);
   const reduced = useLiteFx(); // still frame: reduced motion or lite effects
 
   useEffect(() => {
@@ -130,7 +132,8 @@ export default function KanaRain({ className, fontSize = 16, density = 0.8, spee
       }
     }
 
-    function buildAtlases() {
+    // Yields every few glyphs: the glows make this the slowest part of start-up.
+    function* buildAtlases() {
       const fontPx = f * dpr;
       const bitPx = Math.max(1, Math.round((f / 16) * dpr)); // one font pixel, device px
       hs = Math.ceil(fontPx * 1.9);
@@ -157,6 +160,7 @@ export default function KanaRain({ className, fontSize = 16, density = 0.8, spee
           ctx2.fillStyle = rgba(C.cream);
           drawGlyph(ctx2, g, cx, cy, bitPx);
         }
+        if (g % 4 === 3) yield;
       }
 
       trailAtlas = document.createElement("canvas");
@@ -178,6 +182,7 @@ export default function KanaRain({ className, fontSize = 16, density = 0.8, spee
             bitPx,
           );
         }
+        if (g % 8 === 7) yield;
       }
     }
 
@@ -294,12 +299,7 @@ export default function KanaRain({ className, fontSize = 16, density = 0.8, spee
       W = canvas.clientWidth;
       H = canvas.clientHeight;
       if (!W || !H) return false;
-      const nextDpr = getDpr(2);
-      sizeCanvas(canvas, W, H, nextDpr);
-      if (nextDpr !== dpr || !headAtlas) {
-        dpr = nextDpr;
-        buildAtlases();
-      }
+      sizeCanvas(canvas, W, H, dpr);
       const nextCols = Math.max(1, Math.ceil(W / colW));
       const nextRows = Math.max(1, Math.ceil(H / rowH));
       ox = (W - nextCols * colW) / 2;
@@ -329,38 +329,71 @@ export default function KanaRain({ className, fontSize = 16, density = 0.8, spee
       draw(false);
     }, STEP_FPS);
 
-    const render = () => {
-      if (!fontReady || disposed) return;
-      if (!layout()) return;
-      draw(reduced);
-    };
+    let ready = false; // atlases built for the current dpr
+    let started = false;
+    let cancelBuild = null;
 
     const sync = () => {
-      if (active && fontReady && !reduced) loop.start();
+      if (active && ready && !reduced) loop.start();
       else loop.stop();
     };
 
+    const render = () => {
+      if (!fontReady || disposed) return;
+      const nextDpr = getDpr(2);
+      if (nextDpr !== dpr) {
+        // first run, or zoom / monitor swap
+        dpr = nextDpr;
+        ready = false;
+        loop.stop();
+        cancelBuild?.();
+        cancelBuild = scheduleTask(
+          function* () {
+            yield* buildAtlases();
+            ready = true;
+            render();
+            if (!shown.current) fadeIn(canvas);
+            shown.current = true;
+            sync();
+          },
+          { el: canvas },
+        );
+        return;
+      }
+      if (ready && layout()) draw(reduced);
+    };
+
     const ro = new ResizeObserver(render);
-    ro.observe(canvas);
-    const unwatch = watchActivity(canvas, (a) => {
-      active = a;
-      sync();
-    });
 
     // Wait for DotGothic16 (only the unicode-range chunks our glyphs need), but never forever.
-    const fonts = document.fonts;
-    const load = fonts?.load
-      ? fonts.load(`${f}px "DotGothic16"`, FONT_CHARS).catch(() => null)
-      : Promise.resolve();
-    Promise.race([load, new Promise((r) => setTimeout(r, 2500))]).then(() => {
-      if (disposed) return;
-      fontReady = true;
-      render();
-      sync();
+    const start = () => {
+      started = true;
+      cancelBuild = scheduleTask(
+        () => {
+          const fonts = document.fonts;
+          const load = fonts?.load
+            ? fonts.load(`${f}px "DotGothic16"`, FONT_CHARS).catch(() => null)
+            : Promise.resolve();
+          Promise.race([load, new Promise((r) => setTimeout(r, 2500))]).then(() => {
+            if (disposed) return;
+            fontReady = true;
+            render();
+            ro.observe(canvas);
+          });
+        },
+        { el: canvas },
+      );
+    };
+
+    const unwatch = watchActivity(canvas, (a) => {
+      active = a;
+      if (a && !started) start();
+      else sync();
     });
 
     return () => {
       disposed = true;
+      cancelBuild?.();
       loop.stop();
       unwatch();
       ro.disconnect();

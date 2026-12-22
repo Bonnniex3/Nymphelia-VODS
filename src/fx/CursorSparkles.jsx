@@ -8,7 +8,8 @@ import { PALETTE, hexToRgb, rgba } from "./palette.js";
 /*
  * CursorSparkles: a light trail of ✦ sparkles (and the odd heart) behind a mouse/pen pointer.
  * Spawning is throttled by distance travelled, particles live in a fixed pool of typed arrays,
- * sprites are pre-rendered with their glow, and the rAF loop only runs while particles exist.
+ * sprites are pre-rendered with their glow, and the loop only runs while particles exist. Until
+ * the first sparkle, and whenever none are live, the overlay costs nothing: it is hidden.
  */
 
 const MAX = 60;
@@ -79,11 +80,12 @@ export default function CursorSparkles() {
   useEffect(() => {
     if (!enabled) return undefined;
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!ctx) return undefined;
+    if (!canvas) return undefined;
 
-    let dpr = getDpr(2);
-    let { sprites, size } = makeSprites(dpr);
+    let ctx = null;
+    let dpr = 0;
+    let sprites = null;
+    let size = 0;
     const x = new Float32Array(MAX);
     const y = new Float32Array(MAX);
     const vx = new Float32Array(MAX);
@@ -100,16 +102,21 @@ export default function CursorSparkles() {
     let lastX = null;
     let lastY = 0;
     let travel = 0;
+    // bounds of what the last frame drew, device px
+    let minX = 0;
+    let minY = 0;
+    let maxX = 0;
+    let maxY = 0;
 
     const resize = () => {
+      if (!ctx) return;
       const next = getDpr(2);
       if (next !== dpr) {
         dpr = next;
         ({ sprites, size } = makeSprites(dpr));
       }
-      sizeCanvas(canvas, window.innerWidth, window.innerHeight, dpr);
+      if (sizeCanvas(canvas, window.innerWidth, window.innerHeight, dpr)) maxX = minX = 0;
     };
-    resize();
 
     function spawn(px, py, burst) {
       const i = cursor;
@@ -135,7 +142,9 @@ export default function CursorSparkles() {
 
     const loop = createLoop((_now, dt) => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (maxX > minX) ctx.clearRect(minX, minY, maxX - minX, maxY - minY);
+      minX = minY = Infinity;
+      maxX = maxY = -Infinity;
       const half = size / 2;
       for (let i = 0; i < MAX; i++) {
         if (!life[i]) continue;
@@ -169,13 +178,31 @@ export default function CursorSparkles() {
         ctx.globalAlpha = t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5;
         ctx.setTransform(c, sn, -sn, c, x[i] * dpr, y[i] * dpr);
         ctx.drawImage(sprites[sprite[i]], -half, -half);
+        const reach = half * k * 1.5 + 1; // rotated square
+        minX = Math.min(minX, Math.floor(x[i] * dpr - reach));
+        minY = Math.min(minY, Math.floor(y[i] * dpr - reach));
+        maxX = Math.max(maxX, Math.ceil(x[i] * dpr + reach));
+        maxY = Math.max(maxY, Math.ceil(y[i] * dpr + reach));
       }
       ctx.globalAlpha = 1;
-      return live > 0;
+      if (live > 0) return true;
+      canvas.style.visibility = "hidden";
+      return false;
     }, 60);
 
+    // Context, sprites and backing store are made on the first sparkle.
+    const wake = () => {
+      if (!ctx) {
+        ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        resize();
+      }
+      canvas.style.visibility = "visible";
+      loop.start();
+    };
+
     const onMove = (e) => {
-      if (e.pointerType === "touch") return;
+      if (e.pointerType === "touch" || document.fullscreenElement) return;
       const px = e.clientX;
       const py = e.clientY;
       if (lastX === null) {
@@ -204,13 +231,13 @@ export default function CursorSparkles() {
       if (travel > SPAWN_EVERY) travel = SPAWN_EVERY * 0.5;
       lastX = px;
       lastY = py;
-      if (spawned) loop.start();
+      if (spawned) wake();
     };
 
     const onDown = (e) => {
-      if (e.pointerType === "touch") return;
+      if (e.pointerType === "touch" || document.fullscreenElement) return;
       for (let k = 0; k < 6; k++) spawn(e.clientX, e.clientY, true);
-      loop.start();
+      wake();
     };
 
     const onLeave = (e) => {
@@ -242,6 +269,7 @@ export default function CursorSparkles() {
         width: "100%",
         height: "100%",
         pointerEvents: "none",
+        visibility: "hidden",
         zIndex: 60,
       }}
     />

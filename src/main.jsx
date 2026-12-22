@@ -1,14 +1,19 @@
+import { startTransition } from "react";
 import { createRoot } from "react-dom/client";
-// Critical, latin-only faces: the display and dot-matrix fonts used above the fold.
-import "@fontsource-variable/unbounded";
-import "@fontsource/dotgothic16/latin-400.css";
+// Subsetted faces (scripts/vite/font-subset.mjs).
+import "virtual:fonts.css";
 import "./styles/index.css";
 import App from "./App";
 import { initFx } from "./fx/perf";
+import { steadyCssAnimations } from "./fx/steadyCss";
+import { watchForWideText } from "./styles/fonts";
 
-import("./styles/fonts-deferred.js");
+watchForWideText();
 
 // Pick full or lite effects before the first paint (src/fx/perf.js).
 initFx();
+steadyCssAnimations();
 
-createRoot(document.getElementById("root")).render(<App />);
+// As a transition, so the first render yields to the browser instead of being one long task.
+const root = createRoot(document.getElementById("root"));
+startTransition(() => root.render(<App />));

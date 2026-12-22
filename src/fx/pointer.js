@@ -8,6 +8,7 @@
 const pointer = { x: -1e5, y: -1e5, active: false, type: "mouse", time: 0 };
 const moveSubs = new Set();
 const downSubs = new Set();
+const leaveSubs = new Set();
 let attached = false;
 
 function update(e) {
@@ -29,18 +30,21 @@ function onDown(e) {
   for (const fn of downSubs) fn(pointer, e);
 }
 
+function leave() {
+  if (!pointer.active) return;
+  pointer.active = false;
+  for (const fn of leaveSubs) fn(pointer);
+}
+
 function onUp(e) {
   // Touch/pen-without-hover have no "hover" state: the pointer stops existing when lifted.
-  if (e.pointerType !== "mouse") pointer.active = false;
+  if (e.pointerType !== "mouse") leave();
 }
 
 function onOut(e) {
-  if (!e.relatedTarget) pointer.active = false; // left the window
+  if (!e.relatedTarget) leave(); // left the window
 }
 
-function onBlur() {
-  pointer.active = false;
-}
 
 const opts = { passive: true };
 
@@ -52,7 +56,7 @@ function attach() {
   window.addEventListener("pointerup", onUp, opts);
   window.addEventListener("pointercancel", onUp, opts);
   window.addEventListener("pointerout", onOut, opts);
-  window.addEventListener("blur", onBlur);
+  window.addEventListener("blur", leave);
 }
 
 function detach() {
@@ -63,7 +67,7 @@ function detach() {
   window.removeEventListener("pointerup", onUp, opts);
   window.removeEventListener("pointercancel", onUp, opts);
   window.removeEventListener("pointerout", onOut, opts);
-  window.removeEventListener("blur", onBlur);
+  window.removeEventListener("blur", leave);
   pointer.active = false;
 }
 
@@ -73,18 +77,21 @@ export function getPointer() {
 }
 
 /**
- * Subscribe to pointer activity. `move(pointer, event)` / `down(pointer, event)` are optional.
+ * Subscribe to pointer activity. `move(pointer, event)`, `down(pointer, event)` and
+ * `leave(pointer)` (it stopped being active) are optional.
  * Even with no callbacks, subscribing keeps the shared listeners attached so `getPointer()` stays
  * fresh. Returns an unsubscribe function.
  */
-export function subscribePointer({ move, down } = {}) {
+export function subscribePointer({ move, down, leave: gone } = {}) {
   const token = () => {};
   moveSubs.add(move || token);
   if (down) downSubs.add(down);
+  if (gone) leaveSubs.add(gone);
   attach();
   return () => {
     moveSubs.delete(move || token);
     if (down) downSubs.delete(down);
+    if (gone) leaveSubs.delete(gone);
     detach();
   };
 }
