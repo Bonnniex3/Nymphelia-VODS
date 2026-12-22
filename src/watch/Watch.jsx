@@ -104,8 +104,7 @@ function WatchView({ vod, slug }) {
   const clipMode = clip != null;
 
   // Chat (and the triggers read from it) loads once the player is up.
-  const Chat = useLazyChat(Boolean(vod.chat && player));
-  const [chatReadyAtMount] = useState(() => Chat != null);
+  const { Chat, after } = useLazyChat(Boolean(vod.chat && player));
   // Sidebar windows enter in order; chat only takes a slot if this VOD has it.
   const slot = vod.chat ? 1 : 0;
 
@@ -315,7 +314,7 @@ function WatchView({ vod, slug }) {
           >
             {vod.chat &&
               (Chat ? (
-                createElement(Chat, { vod, player: live, time, onSeek: seek, enterDelay: chatReadyAtMount ? riseDelay(0) : null, className: "md:col-span-2" })
+                createElement(Chat, { vod, player: live, time, onSeek: seek, enterDelay: riseDelay(0) - after, className: "md:col-span-2" })
               ) : (
                 <ChatShell enterDelay={riseDelay(0)} className="md:col-span-2" />
               ))}

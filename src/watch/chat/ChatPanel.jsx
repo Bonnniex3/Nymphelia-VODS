@@ -213,8 +213,7 @@ function Feed({ messages, end, offset, onSeek, times, emotes }) {
  * playback speed and switching VODs (Watch is keyed by VOD, so a new panel starts clean) all hold.
  */
 export default function ChatPanel({ player, chat, onSeek, enterDelay, className }) {
-  // No delay means the placeholder already made the entrance.
-  const enter = useEnter(enterDelay == null ? null : RISE_FROM, { duration: RISE_MS, delay: enterDelay, calm: true });
+  const enter = useEnter(RISE_FROM, { duration: RISE_MS, delay: enterDelay, calm: true });
   const { status, messages, offset, error, retry } = chat;
   const [open, setOpen] = useState(() => readFlag(OPEN_KEY));
   const [times, setTimes] = useState(() => readFlag(TIMES_KEY));
