@@ -189,6 +189,9 @@ function channelJs(src) {
 
 // File-specific edits, applied after rebrand().
 const PATCHES = {
+  // This site carries no ads: older Meoyumi versions have an AdSense tag and a style rule for it.
+  "index.html": (t) => t.replace(/^.*adsbygoogle\.js.*\n/gm, ""),
+  "src/styles/index.css": (t) => t.replace(/^ins\.adsbygoogle[^{]*\{[^}]*\}\n+/gm, ""),
   "src/lib/channel.js": channelJs,
   "src/fx/KanaRain.jsx": (t, f) => edit(t, f, `[..."MEOYUI"]`, `[..."${LETTERS}"]`),
   "src/home/HeroWindow.jsx": (t, f) => {
@@ -214,7 +217,7 @@ const PATCHES = {
 /* ───────────── file plan ───────────── */
 
 // Copied from Meoyumi (and rebranded). Everything under src/ and scripts/brand/ too.
-const ROOT_FILES = ["index.html", "vite.config.mjs", "eslint.config.mjs", "vercel.json", "netlify.toml", "pm2.config.json", ".node-version", "api/embed.js", "public/_redirects", "public/ads.txt", "public/robots.txt", "public/manifest.json"];
+const ROOT_FILES = ["index.html", "vite.config.mjs", "eslint.config.mjs", "vercel.json", "netlify.toml", "pm2.config.json", ".node-version", "api/embed.js", "public/_redirects", "public/robots.txt", "public/manifest.json"];
 const TREES = ["src", "scripts/brand"];
 // Fork-owned paths under src/ that survive the copy.
 const KEEP_IN_SRC = new Set(["src/vods/data/vods.json", ...(B.keepSrc || [])]);
