@@ -378,10 +378,6 @@
 }
 
 /* ── Misc ─────────────────────────────────────────────────────────────────── */
-ins.adsbygoogle[data-ad-status="unfilled"] {
-  display: none !important;
-}
-
 /* Pause decorative animation while a video is fullscreen so the decoder gets the GPU. */
 body:has(:fullscreen) .fx-pausable,
 body:has(.vjs-fullscreen) .fx-pausable {
