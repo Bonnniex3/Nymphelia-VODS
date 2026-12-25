@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { cachedImage } = require('./thumbnail-cache');
 const { buildThumbnailVariants } = require('./thumbnail-variants');
 
 // Featured items shown in the homepage spotlight hero.
@@ -114,16 +115,16 @@ async function download(url, attempts = 4) {
     }
 }
 
-async function downloadThumbnail(url, filename) {
+async function downloadThumbnail(url, filename, md5) {
     const destPath = path.join(THUMBNAILS_DIR, filename);
     if (fs.existsSync(destPath)) {
         return `/thumbnails/${filename}`;
     }
 
     try {
-        const buffer = await download(url);
+        const buffer = await cachedImage({ md5 }, () => download(url));
         fs.writeFileSync(destPath, buffer);
-        console.log(`  -> Downloaded thumbnail: ${filename}`);
+        console.log(`  -> Saved thumbnail: ${filename}`);
         return `/thumbnails/${filename}`;
     } catch (err) {
         console.error(`  -> Failed to download thumbnail ${url}:`, err.message);
@@ -347,7 +348,7 @@ async function fetchVods() {
                     : `https://archive.org/services/img/${ITEM_ID}`;
 
                 const safeFilename = `${ITEM_ID}_${file.name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.jpg`;
-                const localThumbnailUrl = await downloadThumbnail(thumbnailUrl, safeFilename);
+                const localThumbnailUrl = await downloadThumbnail(thumbnailUrl, safeFilename, thumbFile?.md5);
 
                 const sidecar = baseCounts.get(file.name.replace(VIDEO_EXT, '')) === 1 ? findChatSidecar(files, file.name) : null;
 
