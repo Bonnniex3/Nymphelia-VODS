@@ -30,6 +30,15 @@ async function pool(items, size, work) {
     }));
 }
 
+// Identical files under two paths share a hash, so workers encoding them at the same time
+// share one encode. Entries leave the map as soon as they settle: nothing is kept, and a
+// failure isn't remembered.
+const encoding = new Map();
+function encodeOnce(cached, encode) {
+    if (!encoding.has(cached)) encoding.set(cached, encode().finally(() => encoding.delete(cached)));
+    return encoding.get(cached);
+}
+
 /**
  * Writes the variants of every local thumbnail in `urls`, and `variants.json` mapping each
  * url to `[hash, ...widths]`. A thumbnail that can't be encoded is left out of the map, so
@@ -50,7 +59,8 @@ async function buildThumbnailVariants(urls, { publicDir = PUBLIC_DIR, cacheDir =
     const local = sharp ? [...new Set(urls)].filter((url) => typeof url === 'string' && /^\/[^/]/.test(url)) : [];
     let failed = 0;
 
-    await pool(local, os.availableParallelism(), async (url) => {
+    // Each worker holds a source in memory; libuv's pool runs 4 at a time, so more only wait.
+    await pool(local, Math.min(os.availableParallelism(), 4), async (url) => {
         try {
             // Read into a Buffer: the long file names can exceed what sharp can open on Windows.
             const source = fs.readFileSync(path.join(publicDir, url));
@@ -64,11 +74,13 @@ async function buildThumbnailVariants(urls, { publicDir = PUBLIC_DIR, cacheDir =
                     if (fs.existsSync(target)) continue;
                     const cached = path.join(cacheDir, name);
                     if (!fs.existsSync(cached)) {
-                        const output = await sharp(source).resize({ width, withoutEnlargement: true })[format](options).toBuffer();
-                        // Renamed into place so an interrupted build never leaves half a file.
-                        const partial = `${cached}.${process.pid}`;
-                        fs.writeFileSync(partial, output);
-                        fs.renameSync(partial, cached);
+                        await encodeOnce(cached, async () => {
+                            const output = await sharp(source).resize({ width, withoutEnlargement: true })[format](options).toBuffer();
+                            // Renamed into place so an interrupted build never leaves half a file.
+                            const partial = `${cached}.${process.pid}`;
+                            fs.writeFileSync(partial, output);
+                            fs.renameSync(partial, cached);
+                        });
                     }
                     fs.copyFileSync(cached, target);
                 }

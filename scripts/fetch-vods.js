@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { cachedImage } = require('./thumbnail-cache');
 const { buildThumbnailVariants } = require('./thumbnail-variants');
+const { CONCURRENCY, mapLimit, shareInflight } = require('./map-limit');
 
 // Featured items shown in the homepage spotlight hero.
 // Map of IA identifier -> custom thumbnail path (served from /public), or null to use the IA thumbnail.
@@ -98,12 +99,15 @@ if (!fs.existsSync(THUMBNAILS_DIR)) {
     fs.mkdirSync(THUMBNAILS_DIR, { recursive: true });
 }
 
+const FETCH_TIMEOUT_MS = 30000;
+
 // archive.org drops some connections when many files are fetched at once, so try again before
 // giving up: a thumbnail that isn't downloaded is served full size from archive.org instead.
 async function download(url, attempts = 4) {
     for (let attempt = 1; ; attempt++) {
         try {
-            const response = await fetch(url);
+            // The signal also covers reading the body, so a stalled transfer fails (and is retried).
+            const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
             if (response.ok) return Buffer.from(await response.arrayBuffer());
             const error = new Error(`HTTP ${response.status} - ${response.statusText}`);
             error.permanent = response.status < 500 && response.status !== 429;
@@ -115,6 +119,9 @@ async function download(url, attempts = 4) {
     }
 }
 
+// Thumbnails that share a URL (e.g. the item-wide fallback image) are fetched once while in flight.
+const downloadShared = shareInflight(download);
+
 async function downloadThumbnail(url, filename, md5) {
     const destPath = path.join(THUMBNAILS_DIR, filename);
     if (fs.existsSync(destPath)) {
@@ -122,7 +129,7 @@ async function downloadThumbnail(url, filename, md5) {
     }
 
     try {
-        const buffer = await cachedImage({ md5 }, () => download(url));
+        const buffer = await cachedImage({ md5 }, () => downloadShared(url));
         fs.writeFileSync(destPath, buffer);
         console.log(`  -> Saved thumbnail: ${filename}`);
         return `/thumbnails/${filename}`;
@@ -319,7 +326,7 @@ async function fetchVods() {
                 baseCounts.set(base, (baseCounts.get(base) || 0) + 1);
             }
 
-            const vods = await Promise.all(videoFiles.map(async file => {
+            const vods = await mapLimit(videoFiles, CONCURRENCY, async file => {
                 // A repaired file keeps the identity (title, date, slug, id) of the original it replaces.
                 const original = replaced.get(file.name);
                 const { date, title } = parseDateAndTitle(original || file);
@@ -371,7 +378,7 @@ async function fetchVods() {
                     // The sidecar owns the offset; do not silently override it with zero.
                     ...(sidecar && { chat: { url: `${DOWNLOAD_BASE}/${encodeURIComponent(sidecar.name)}` } })
                 };
-            }));
+            });
 
             allVods = allVods.concat(vods);
             console.log(`Found ${vods.length} VODs in ${ITEM_ID}.`);
